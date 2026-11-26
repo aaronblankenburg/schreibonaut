@@ -1,4 +1,4 @@
-import { say, stopSpeaking } from '../audio/speech';
+import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
 import { Board, wait } from '../engine/board';
 import { analyze, type Verdict } from '../engine/recognize';
@@ -6,12 +6,11 @@ import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
 import type { Glyph, Pt } from '../glyphs/types';
 import {
-  awardStars, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars, voices,
+  awardStars, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
 } from '../state/progress';
-import { ask, glyphSvg, h, overlay, pick } from '../ui/dom';
+import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 
-const PRAISE = ['Super!', 'Raketenstark!', 'Klasse gemacht!', 'Spitze!', 'Wow, genau richtig!', 'Toll, das sieht prima aus!', 'Du bist ein echter Schreibonaut!', 'Volltreffer!'];
 
 class Exit extends Error {}
 
@@ -188,15 +187,6 @@ export function practice(queue: Glyph[], onExit: () => void) {
       });
     }
 
-    async function praise() {
-      const v = voices();
-      const text = pick(PRAISE);
-      bubble.textContent = text;
-      if (v.length && Math.random() < 0.6) {
-        try { await new Audio(pick(v)).play(); return; } catch { /* dann eben Sprachausgabe */ }
-      }
-      await say(text);
-    }
 
     // ── Ablauf je Zeichen ──
     async function runGlyph(gl: Glyph): Promise<number> {
@@ -227,7 +217,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
         if (verdict.kind === 'ok') {
           board.celebrate(); sfx.success(); vibrate(40);
           dots.children[queue.indexOf(gl)]?.classList.add('done');
-          await praise();
+          await praise((t) => { bubble.textContent = t; });
           await wait(700);
           board.inputEnabled = true;
           return mistakes === 0 ? 3 : mistakes <= 1 ? 2 : 1;

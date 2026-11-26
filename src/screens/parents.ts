@@ -1,4 +1,4 @@
-import { germanVoices, onVoicesChanged, say } from '../audio/speech';
+import { germanVoices, onVoicesChanged, playClip, say } from '../audio/speech';
 import { GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
@@ -92,7 +92,7 @@ export function parents(root: HTMLElement) {
   const voiceList = h('div', { class: 'voice-list' });
   const renderVoices = () => {
     voiceList.replaceChildren(...voices().map((v, i) => h('div', { class: 'voice' },
-      h('button', { class: 'btn', onclick: () => void new Audio(v).play() }, `▶ Lob ${i + 1}`),
+      h('button', { class: 'btn', onclick: () => void playClip(v) }, `▶ Lob ${i + 1}`),
       h('button', { class: 'btn', onclick: () => { setVoices(voices().filter((_, k) => k !== i)); renderVoices(); } }, '🗑'))));
   };
   renderVoices();

@@ -1,4 +1,50 @@
-import { settings } from '../state/progress';
+import { settings, voices } from '../state/progress';
+
+/*
+ * Alles, was gesprochen wird – Sprachausgabe und die aufgenommenen Lobsätze der Eltern –,
+ * läuft über dieses Modul, damit nie zwei Stimmen gleichzeitig sprechen.
+ */
+let clip: HTMLAudioElement | null = null;
+let clipDone: (() => void) | null = null;
+
+/** Laufende Aufnahme anhalten. */
+function stopClip() {
+  if (clip) { clip.pause(); clip = null; }
+  if (clipDone) { const d = clipDone; clipDone = null; d(); }
+}
+
+/** Eine Aufnahme abspielen; erfüllt, wenn sie zu Ende ist (oder abgebrochen wurde). */
+export function playClip(url: string): Promise<void> {
+  stopSpeaking();
+  return new Promise((resolve) => {
+    const a = new Audio(url);
+    clip = a;
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (clip === a) clip = null;
+      if (clipDone === done) clipDone = null;
+      resolve();
+    };
+    clipDone = done;
+    a.onended = done;
+    a.onerror = done;
+    a.play().catch(done);
+    setTimeout(done, 10000); // Sicherheitsnetz
+  });
+}
+
+const PRAISE = ['Super!', 'Raketenstark!', 'Klasse gemacht!', 'Spitze!', 'Wow, genau richtig!', 'Toll, das sieht prima aus!', 'Du bist ein echter Schreibonaut!', 'Volltreffer!'];
+
+/** Loben: oft mit der aufgenommenen Stimme der Eltern, sonst per Sprachausgabe. Gibt den Text zurück. */
+export async function praise(onText?: (text: string) => void): Promise<void> {
+  const v = voices();
+  const text = PRAISE[Math.floor(Math.random() * PRAISE.length)];
+  onText?.(text);
+  if (v.length && Math.random() < 0.6) return playClip(v[Math.floor(Math.random() * v.length)]);
+  return say(text);
+}
 
 /** Bewertung: natürliche/neuronale Stimmen zuerst, dann Google, dann offline verfügbare. */
 function score(v: SpeechSynthesisVoice): number {
@@ -34,9 +80,10 @@ function clean(text: string): string {
 
 /** Spricht den Text. Gibt ein Promise zurück, das nach dem Sprechen erfüllt ist. */
 export function say(text: string, { interrupt = true } = {}): Promise<void> {
+  if (interrupt) stopClip();
   if (!settings().speech || !('speechSynthesis' in window)) return Promise.resolve();
   return new Promise((resolve) => {
-    if (interrupt) speechSynthesis.cancel();
+    if (interrupt) { speechSynthesis.cancel(); stopClip(); }
     const u = new SpeechSynthesisUtterance(clean(text));
     u.lang = 'de-DE';
     const voice = currentVoice();
@@ -54,4 +101,5 @@ export function say(text: string, { interrupt = true } = {}): Promise<void> {
 
 export function stopSpeaking() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopClip();
 }

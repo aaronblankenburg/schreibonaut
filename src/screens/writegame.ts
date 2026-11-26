@@ -1,11 +1,11 @@
-import { say, stopSpeaking } from '../audio/speech';
+import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
 import { Board, wait } from '../engine/board';
 import { analyze, classify, heightRatio, likelyOther, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
 import { addStars, currentPen, record, toleranceFactor, totalStars } from '../state/progress';
-import { ask, glyphRange, glyphSvg, h, overlay, pick } from '../ui/dom';
+import { ask, glyphRange, glyphSvg, h, overlay } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 
 /** Ein Kästchen, in das ein Zeichen geschrieben wird. */
@@ -39,7 +39,6 @@ export interface GameConfig {
   empty?: string;
 }
 
-const PRAISE = ['Super!', 'Richtig!', 'Klasse!', 'Genau!', 'Raketenstark!', 'Volltreffer!'];
 
 /** Leeres Kästchen für eine Lösung. */
 export function slotEl(cls = ''): HTMLElement {
@@ -241,7 +240,7 @@ export function writeGame(cfg: GameConfig) {
         dots.children[i]?.classList.add('done');
         board.celebrate(); sfx.success();
         if (round.solved) await round.solved();
-        await tell(pick(PRAISE));
+        await praise((t) => { void tell(t, false); });
         await wait(500);
         check();
       }
