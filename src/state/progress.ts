@@ -1,0 +1,193 @@
+import { GLYPHS, LUPE_ORDER, UNITS } from '../glyphs/glyphs';
+import type { Glyph, Group } from '../glyphs/types';
+
+export interface CharStats {
+  tries: number;
+  ok: number;
+  mirrored: number;
+  order: number;
+  direction: number;
+  /** Beste Sternzahl 0–3. */
+  stars: number;
+  /** „Baustellen-Wert“: steigt beim Spiegeln/Fehlern, sinkt bei Erfolg. Steuert die Wiederholung. */
+  trouble: number;
+  last: number;
+}
+
+export type Tolerance = 'leicht' | 'normal' | 'streng';
+
+export interface Settings {
+  tolerance: Tolerance;
+  speech: boolean;
+  sound: boolean;
+  /** Veraltet: früher Gruppen-Schalter. Wird beim Laden in `locked` übernommen. */
+  groups?: Record<string, boolean>;
+  /** Zeichen, die noch nicht dran waren und deshalb nicht geübt werden (Elternbereich). */
+  locked: string[];
+  /** Name der gewählten Systemstimme ('' = automatisch). */
+  voiceName: string;
+}
+
+interface Save {
+  v: 1;
+  stats: Record<string, CharStats>;
+  totalStars: number;
+  pen: string;
+  settings: Settings;
+  voices: string[];
+  detectiveBest: number;
+}
+
+const KEY = 'schreibonaut.v1';
+
+/** Stand laut Elternbrief (Nov. 2026): Buchstaben bis einschließlich T, alle Ziffern. */
+const LEARNED_UNTIL = 'T';
+function initialLocked(): string[] {
+  const later = LUPE_ORDER.slice(LUPE_ORDER.indexOf(LEARNED_UNTIL) + 1);
+  return UNITS.filter((u) => later.includes(u[0].char)).flat().map((g) => g.char);
+}
+
+const defaults = (): Save => ({
+  v: 1,
+  stats: {},
+  totalStars: 0,
+  pen: 'stern',
+  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked() },
+  voices: [],
+  detectiveBest: 0,
+});
+
+let data: Save = load();
+
+function load(): Save {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw) as Save;
+      const def = defaults();
+      const settings: Settings = { ...def.settings, ...d.settings };
+      // Alte Gruppen-Schalter (ziffern/gross/klein/buchstaben) in gesperrte Zeichen umwandeln.
+      const old = settings.groups;
+      if (old) {
+        const off = (g: Group) => (g === 'ziffern' ? old.ziffern === false : old.buchstaben === false || (old.gross === false && old.klein === false));
+        settings.locked = [...new Set([...(settings.locked ?? []), ...GLYPHS.filter((gl) => off(gl.group)).map((gl) => gl.char)])];
+        delete settings.groups;
+      }
+      return { ...def, ...d, settings };
+    }
+  } catch { /* privater Modus o. Ä. */ }
+  return defaults();
+}
+
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* voll / gesperrt */ }
+}
+
+export const settings = () => data.settings;
+export function updateSettings(p: Partial<Settings>) { data.settings = { ...data.settings, ...p }; persist(); }
+export const toleranceFactor = () => ({ leicht: 1.35, normal: 1, streng: 0.8 })[data.settings.tolerance];
+
+export function stats(char: string): CharStats {
+  return data.stats[char] ?? { tries: 0, ok: 0, mirrored: 0, order: 0, direction: 0, stars: 0, trouble: 0, last: 0 };
+}
+export const allStats = () => data.stats;
+
+export type Outcome = 'ok' | 'mirrored' | 'upsideDown' | 'order' | 'direction' | 'unclear';
+
+/** Ergebnis eines frei geschriebenen Versuchs festhalten. */
+export function record(char: string, outcome: Outcome) {
+  const s = { ...stats(char) };
+  s.tries++;
+  s.last = Date.now();
+  switch (outcome) {
+    case 'ok': s.ok++; s.trouble = Math.max(0, s.trouble - 1); break;
+    case 'mirrored': case 'upsideDown': s.mirrored++; s.trouble += 3; break;
+    case 'order': s.order++; s.trouble += 1.5; break;
+    case 'direction': s.direction++; s.trouble += 1.5; break;
+    case 'unclear': s.trouble += 0.5; break;
+  }
+  s.trouble = Math.min(s.trouble, 12);
+  data.stats[char] = s;
+  persist();
+}
+
+export function awardStars(char: string, n: number) {
+  const s = { ...stats(char) };
+  s.stars = Math.max(s.stars, n);
+  data.stats[char] = s;
+  data.totalStars += n;
+  persist();
+}
+export const totalStars = () => data.totalStars;
+export function addStars(n: number) { data.totalStars += n; persist(); }
+
+// ── Belohnungen ──
+export interface Pen { id: string; name: string; emoji: string; cost: number }
+export const PENS: Pen[] = [
+  { id: 'stern', name: 'Sternenstaub', emoji: '✨', cost: 0 },
+  { id: 'regenbogen', name: 'Regenbogen', emoji: '🌈', cost: 10 },
+  { id: 'feuer', name: 'Raketenfeuer', emoji: '🔥', cost: 30 },
+  { id: 'komet', name: 'Komet', emoji: '☄️', cost: 60 },
+  { id: 'laser', name: 'Laser', emoji: '💚', cost: 100 },
+  { id: 'galaxie', name: 'Galaxie', emoji: '🌌', cost: 160 },
+];
+export const STICKERS = ['🪐', '🌍', '🌙', '⭐', '☄️', '👽', '🛸', '🛰️', '👩‍🚀', '🌞', '🌟', '🌌', '🔭', '🌕', '👾', '🚀', '🌠', '🧑‍🚀', '🌑', '💫', '🌈', '🦄', '🐉', '🤖', '🏆', '👑', '💎', '🎆', '🐙', '🦖'];
+export const STARS_PER_STICKER = 8;
+
+export const currentPen = () => data.pen;
+export function setPen(id: string) { data.pen = id; persist(); }
+export const penUnlocked = (p: Pen) => data.totalStars >= p.cost;
+export const stickerCount = () => Math.min(STICKERS.length, Math.floor(data.totalStars / STARS_PER_STICKER));
+
+// ── Stimme der Eltern ──
+export const voices = () => data.voices;
+export function setVoices(v: string[]) { data.voices = v; persist(); }
+
+export const detectiveBest = () => data.detectiveBest;
+export function setDetectiveBest(n: number) { data.detectiveBest = Math.max(data.detectiveBest, n); persist(); }
+
+export function resetAll() { const s = data.settings; data = defaults(); data.settings = s; persist(); }
+
+// ── Wiederholung ──
+export const isUnlocked = (g: Glyph) => !data.settings.locked.includes(g.char);
+export function enabled(glyphs: Glyph[]): Glyph[] {
+  return glyphs.filter(isUnlocked);
+}
+/** Lerneinheit (z. B. [A, a]) frei- oder wegschalten. */
+export function setUnitUnlocked(unit: Glyph[], on: boolean) {
+  const chars = unit.map((g) => g.char);
+  const rest = data.settings.locked.filter((c) => !chars.includes(c));
+  updateSettings({ locked: on ? rest : [...rest, ...chars] });
+}
+
+/** Zeichen, die gerade oft gespiegelt oder falsch geschrieben werden. */
+export function troubleGlyphs(glyphs: Glyph[]): Glyph[] {
+  return enabled(glyphs).filter((g) => stats(g.char).trouble >= 2).sort((a, b) => stats(b.char).trouble - stats(a.char).trouble);
+}
+
+/** Gewicht für die Wiederholung: Baustellen und neue Zeichen kommen öfter dran. */
+function weight(g: Glyph) {
+  const s = stats(g.char);
+  return 1 + s.trouble * 2 + (s.tries === 0 ? 1.5 : 0) + (3 - s.stars) * 0.5;
+}
+
+/** Gewichtete Auswahl von n Lerneinheiten (Buchstaben-Paare bleiben zusammen). */
+export function pickUnits(units: Glyph[][], n: number): Glyph[] {
+  return pickWeighted(units.filter((u) => u.every(isUnlocked)).map((u) => ({ g: u, w: Math.max(...u.map(weight)) })), n).flat();
+}
+
+/** Gewichtete Zufallsauswahl einzelner Zeichen. */
+export function pickMix(glyphs: Glyph[], n: number): Glyph[] {
+  return pickWeighted(enabled(glyphs).map((g) => ({ g, w: weight(g) })), n);
+}
+
+function pickWeighted<T>(pool: { g: T; w: number }[], n: number): T[] {
+  const out: T[] = [];
+  while (out.length < n && pool.length) {
+    const sum = pool.reduce((a, p) => a + p.w, 0);
+    let r = Math.random() * sum;
+    const i = pool.findIndex((p) => (r -= p.w) <= 0);
+    out.push(pool.splice(i < 0 ? 0 : i, 1)[0].g);
+  }
+  return out;
+}

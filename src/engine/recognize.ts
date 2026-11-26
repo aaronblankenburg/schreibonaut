@@ -1,0 +1,233 @@
+import { byGroup } from '../glyphs/glyphs';
+import type { Glyph, Pt, Stroke } from '../glyphs/types';
+import { cloud, cloudDistance, dist, mirrorX, mirrorY, normalizer, orderedDistance, pathLength, resampleAll, resampleStroke } from './geom';
+
+export type VerdictKind = 'ok' | 'mirrored' | 'upsideDown' | 'direction' | 'order' | 'wrong' | 'unclear' | 'empty';
+
+export interface Verdict {
+  kind: VerdictKind;
+  /** Bei 'direction'/'order': welcher Strich (0-basiert, Index in glyph.strokes). */
+  stroke?: number;
+  /** Bei 'wrong': das Zeichen, das stattdessen geschrieben wurde. */
+  other?: Glyph;
+  /** Diagnosewerte. */
+  dOk: number;
+  sOk: number;
+  sMirror: number;
+  sFlip: number;
+}
+
+/** tolerance: 1 = normal, >1 großzügiger, <1 strenger. */
+export interface RecognizeOptions { tolerance?: number }
+
+const N = 64;
+const SHAPE_OK = 0.12;     // $P-Abstand, bis zu dem die Form insgesamt „passt“
+const DISCRIM = 0.05;      // Punkte, die sich zwischen Original und Spiegelbild um mehr unterscheiden, zählen
+const MIRROR_RATIO = 0.55; // gespiegelt muss in den Unterscheidungs-Punkten deutlich besser passen
+
+interface Variant { pts: Pt[]; w: number[]; usable: boolean }
+interface Tmpl { ok: Pt[]; mirror: [Variant, Variant] | null; flip: [Variant, Variant] | null; pointSymmetric: boolean }
+
+const cache = new Map<string, Tmpl>();
+
+/** Gewichte = wie weit ein Punkt von der jeweils anderen Variante entfernt ist (nur unterscheidende Teile zählen). */
+function discriminate(a: Pt[], b: Pt[]): [Variant, Variant] | null {
+  const w = (from: Pt[], to: Pt[]) => from.map((p) => { const d = nn(p, to); return d > DISCRIM ? d : 0; });
+  const wa = w(a, b), wb = w(b, a);
+  const sa = wa.reduce((x, y) => x + y, 0), sb = wb.reduce((x, y) => x + y, 0);
+  // Zu wenig Unterschied → praktisch symmetrisch.
+  const usable = sa / a.length > 0.006 && sb / b.length > 0.006;
+  if (!usable) return null;
+  return [{ pts: a, w: wa, usable }, { pts: b, w: wb, usable }];
+}
+
+function nn(p: Pt, set: Pt[]): number {
+  let m = Infinity;
+  for (const q of set) { const d = dist(p, q); if (d < m) m = d; }
+  return m;
+}
+
+/** Wie gut sind die unterscheidenden Teile der Variante in der Schrift des Kindes vorhanden? (kleiner = besser) */
+function focused(v: Variant, user: Pt[]): number {
+  let s = 0, ws = 0;
+  v.pts.forEach((p, i) => { if (v.w[i] > 0) { s += v.w[i] * nn(p, user); ws += v.w[i]; } });
+  return ws ? s / ws : Infinity;
+}
+
+export function templates(gl: Glyph): Tmpl {
+  let t = cache.get(gl.char);
+  if (!t) {
+    const ok = cloud(gl.strokes, N);
+    const mx = cloud(mirrorX(gl.strokes), N), my = cloud(mirrorY(gl.strokes), N);
+    t = {
+      ok,
+      mirror: discriminate(ok, mx),
+      flip: discriminate(ok, my),
+      pointSymmetric: cloudDistance(mx, my) < 0.03,
+    };
+    cache.set(gl.char, t);
+  }
+  return t;
+}
+
+export const isSymmetric = (gl: Glyph) => templates(gl).mirror === null;
+
+/** Bewertet ein frei geschriebenes Zeichen. */
+export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}): Verdict {
+  const tol = opts.tolerance ?? 1;
+  const strokes = user.filter((s) => s.length > 0);
+  const inkLen = strokes.reduce((a, s) => a + pathLength(s), 0);
+  if (strokes.length === 0 || inkLen === 0) return { kind: 'empty', dOk: 1, sOk: 1, sMirror: 1, sFlip: 1 };
+
+  const t = templates(gl);
+  const u = cloud(strokes, N);
+  const dOk = cloudDistance(u, t.ok);
+  let sOk = Infinity, sMirror = Infinity, sFlip = Infinity;
+  let mirrored = false, flipped = false;
+
+  if (t.mirror) {
+    const ok = focused(t.mirror[0], u), mir = focused(t.mirror[1], u);
+    sOk = ok; sMirror = mir;
+    mirrored = mir < ok * MIRROR_RATIO && cloudDistance(u, t.mirror[1].pts) < SHAPE_OK * tol * 1.2;
+  }
+  if (t.flip) {
+    const ok = focused(t.flip[0], u), fl = focused(t.flip[1], u);
+    sFlip = fl;
+    if (!t.mirror) sOk = ok;
+    flipped = fl < ok * MIRROR_RATIO && cloudDistance(u, t.flip[1].pts) < SHAPE_OK * tol * 1.2;
+  }
+  const base = { dOk, sOk, sMirror, sFlip };
+
+  // 1. Spiegelung hat Vorrang – das ist das Hauptziel der App.
+  // Bei Z, S, N … ist „gespiegelt“ und „auf dem Kopf“ dieselbe Form – dann sagen wir „gespiegelt“.
+  if (mirrored || (flipped && t.pointSymmetric)) return { kind: 'mirrored', ...base };
+  if (flipped) return { kind: 'upsideDown', ...base };
+  if (dOk > SHAPE_OK * tol) {
+    const other = otherGlyph(strokes, gl, tol);
+    return other ? { kind: 'wrong', other, ...base } : { kind: 'unclear', ...base };
+  }
+  // Passt ein anderes Zeichen deutlich besser? Dann ist es ein anderes Zeichen (z. B. 3 statt 7).
+  const other = otherGlyph(strokes, gl, tol);
+  if (other) return { kind: 'wrong', other, ...base };
+
+  // 2. Reihenfolge und Richtung – jede bekannte Schreibweise (gl.alts) gilt als richtig.
+  const results = [gl.strokes, ...(gl.alts ?? [])].map((t) => checkOrder(strokes, t, tol));
+  if (results.every((r) => r !== null)) return { ...results[0]!, ...base };
+  return { kind: 'ok', ...base };
+}
+
+const ORDER_OK = 0.16;
+
+function checkOrder(user: Stroke[], template: Stroke[], tol: number): { kind: VerdictKind; stroke?: number } | null {
+  const nu = normalizer(resampleAll(user, N));
+  const nt = normalizer(resampleAll(template, N));
+  const U = user.map((s) => s.map(nu));
+  const T = template.map((s) => s.map(nt));
+
+  const isDot = (s: Stroke) => pathLength(s) < 0.08;
+  const Ul = U.filter((s) => !isDot(s));
+  const Tl = T.filter((s) => !isDot(s));
+  const idx = (i: number) => T.indexOf(Tl[i]);
+
+  if (Ul.length === Tl.length) {
+    const K = 24;
+    const ru = Ul.map((s) => resampleStroke(s, K));
+    const rt = Tl.map((s) => resampleStroke(s, K));
+    for (let i = 0; i < rt.length; i++) {
+      const fwd = orderedDistance(ru[i], rt[i]);
+      if (fwd <= ORDER_OK * tol) continue;
+      const rev = orderedDistance([...ru[i]].reverse(), rt[i]);
+      if (rev < fwd * 0.6 && rev <= ORDER_OK * tol * 1.3) return { kind: 'direction', stroke: idx(i) };
+      for (let j = 0; j < rt.length; j++) {
+        if (j === i) continue;
+        const d1 = orderedDistance(ru[i], rt[j]);
+        const d2 = orderedDistance([...ru[i]].reverse(), rt[j]);
+        if (Math.min(d1, d2) <= ORDER_OK * tol) return { kind: 'order', stroke: idx(i) };
+      }
+      // Nur Formabweichung in einem Strich – die Gesamtform passt, also nicht meckern.
+    }
+    return null;
+  }
+
+  // Andere Strichanzahl (z. B. ohne Absetzen geschrieben): ganze Bewegung geordnet vergleichen.
+  const a = resampleAll(Ul, N);
+  const b = resampleAll(Tl, N);
+  const fwd = orderedDistance(a, b);
+  if (fwd <= ORDER_OK * 1.4 * tol) return null;
+  const rev = orderedDistance([...a].reverse(), b);
+  if (rev < fwd * 0.6) return { kind: 'direction', stroke: 0 };
+  return { kind: 'order', stroke: 0 };
+}
+
+export { cloudDistance };
+
+export interface Candidate { glyph: Glyph; d: number; mirrored: boolean }
+
+/**
+ * Welches Zeichen ist das? Vergleicht die Schrift mit allen Kandidaten (und deren Spiegelbild)
+ * und liefert sie sortiert nach Ähnlichkeit (kleinster Abstand zuerst).
+ */
+const NC = 32; // gröbere Wolke: beim Vergleich mit vielen Kandidaten reicht das und ist 4× schneller
+const coarse = new Map<string, { ok: Pt[]; mir: Pt[] | null }>();
+function coarseTemplates(g: Glyph) {
+  let c = coarse.get(g.char);
+  if (!c) {
+    c = { ok: cloud(g.strokes, NC), mir: templates(g).mirror ? cloud(mirrorX(g.strokes), NC) : null };
+    coarse.set(g.char, c);
+  }
+  return c;
+}
+
+export function classify(user: Stroke[], candidates: Glyph[], withMirrors = true): Candidate[] {
+  const strokes = user.filter((s) => s.length > 0);
+  if (!strokes.length) return [];
+  const u = cloud(strokes, NC);
+  const out: Candidate[] = [];
+  for (const g of candidates) {
+    const t = coarseTemplates(g);
+    out.push({ glyph: g, d: cloudDistance(u, t.ok), mirrored: false });
+    if (withMirrors && t.mir) out.push({ glyph: g, d: cloudDistance(u, t.mir), mirrored: true });
+  }
+  return out.sort((a, b) => a.d - b.d);
+}
+
+/** Groß- und Kleinbuchstabe mit (fast) gleicher Form, z. B. O/o, S/s – nur die Größe unterscheidet sie. */
+export function sameShapePartner(a: Glyph, b: Glyph): boolean {
+  if (a === b || a.char.toLowerCase() !== b.char.toLowerCase()) return false;
+  return cloudDistance(coarseTemplates(a).ok, coarseTemplates(b).ok) < 0.06;
+}
+
+/** Höhe der Schrift im Verhältnis zur Vorlage (1 = gleich groß), für groß/klein bei O/o, S/s … */
+export function heightRatio(user: Stroke[], gl: Glyph): number {
+  const ys = user.flat().map((p) => p.y);
+  const gy = gl.strokes.flat().map((p) => p.y);
+  const uh = Math.max(...ys) - Math.min(...ys);
+  const gh = Math.max(...gy) - Math.min(...gy);
+  return gh > 0 ? uh / gh : 1;
+}
+
+/** Ist das wahrscheinlich ein anderes Zeichen als erwartet? Nur bei deutlichem Vorsprung. */
+export function likelyOther(ranked: Candidate[], expected: Glyph, tol = 1): Glyph | null {
+  const top = ranked[0];
+  if (!top || top.glyph === expected || top.mirrored) return null;
+  if (sameShapePartner(top.glyph, expected)) return null; // groß/klein entscheidet die Höhe
+  const exp = ranked.find((c) => c.glyph === expected && !c.mirrored);
+  if (top.d > SHAPE_OK * tol) return null;
+  if (exp && top.d > exp.d * 0.75) return null;
+  return top.glyph;
+}
+
+/**
+ * Anderes Zeichen derselben Gruppe (Ziffern bzw. Buchstaben), das deutlich besser passt als das
+ * gesuchte. Groß/klein mit gleicher Form (O/o) zählt nicht als anderes Zeichen.
+ */
+function otherGlyph(strokes: Stroke[], gl: Glyph, tol: number): Glyph | null {
+  const ranked = classify(strokes, byGroup(gl.group), false);
+  const exp = ranked.find((c) => c.glyph === gl);
+  const best = ranked.find((c) => c.glyph !== gl && !sameShapePartner(c.glyph, gl));
+  if (!best || best.d > SHAPE_OK * tol * 1.1) return null;
+  if (exp && best.d >= exp.d * OTHER_MARGIN) return null;
+  return best.glyph;
+}
+/** Ein anderes Zeichen muss mindestens so viel besser passen (Abstand × Faktor). */
+const OTHER_MARGIN = 0.85;

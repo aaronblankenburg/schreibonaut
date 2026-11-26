@@ -1,0 +1,61 @@
+import { say } from '../audio/speech';
+import { sfx } from '../audio/sfx';
+import { byGroup, GLYPHS, GROUP_INFO, UNITS } from '../glyphs/glyphs';
+import type { Group } from '../glyphs/types';
+import { enabled, pickUnits, stats, totalStars, troubleGlyphs } from '../state/progress';
+import { h } from '../ui/dom';
+import { back, go } from '../ui/router';
+import { detective } from './detective';
+import { mathStation } from './math';
+import { wordWorkshop } from './words';
+import { parentsGate } from './parents';
+import { practice } from './practice';
+import { rewards } from './rewards';
+import { select } from './select';
+
+export function home(root: HTMLElement) {
+  const groups = (Object.keys(GROUP_INFO) as Group[]).filter((g) => enabled(byGroup(g)).length > 0);
+  const trouble = troubleGlyphs(GLYPHS);
+
+  const planet = (g: Group) => {
+    const info = GROUP_INFO[g];
+    const list = enabled(byGroup(g));
+    const got = list.reduce((a, gl) => a + stats(gl.char).stars, 0);
+    return h('button', { class: 'planet', style: `--c:${info.color}`, onclick: () => { sfx.tap(); go(select(g)); } },
+      h('span', { class: 'planet-emoji' }, info.planet),
+      h('span', { class: 'planet-name' }, info.name),
+      h('span', { class: 'planet-stars' }, `⭐ ${got} / ${list.length * 3}`));
+  };
+
+  const game = (emoji: string, name: string, screen: Parameters<typeof go>[0]) =>
+    h('button', { class: 'game-tile', onclick: () => { sfx.tap(); go(screen); } }, h('span', { class: 'game-emoji' }, emoji), h('span', {}, name));
+
+  root.append(h('div', { class: 'screen home' },
+    h('header', { class: 'home-head' },
+      h('h1', {}, 'Schreibonaut'),
+      h('span', { class: 'star-count' }, `⭐ ${totalStars()}`),
+      h('button', { class: 'icon-btn lock', 'aria-label': 'Elternbereich', onclick: () => go(parentsGate) }, '🔒')),
+    h('div', { class: 'home-rocket' }, '🚀'),
+    h('button', {
+      class: 'btn huge primary', onclick: () => {
+        sfx.whoosh();
+        const mix = pickUnits(UNITS, 3);
+        if (mix.length) go(practice(mix, back));
+      },
+    }, '🚀 Mission starten'),
+    trouble.length ? h('button', {
+      class: 'planet trouble', style: '--c:#ff5d73',
+      onclick: () => { sfx.whoosh(); go(practice(trouble.slice(0, 5), back)); },
+    },
+      h('span', { class: 'planet-emoji' }, '☄️'),
+      h('span', { class: 'planet-name' }, 'Kniffel-Komet'),
+      h('span', { class: 'planet-stars' }, trouble.slice(0, 8).map((g) => g.char).join(' '))) : null,
+    h('div', { class: 'planets' }, ...groups.map(planet)),
+    h('div', { class: 'games' },
+      game('🔤', 'Wörter-Werkstatt', wordWorkshop),
+      game('🔢', 'Mathe-Station', mathStation),
+      game('🔍', 'Spiegel-Detektiv', detective),
+      game('🏆', 'Schatzkammer', rewards)),
+  ));
+  if (!enabled(GLYPHS).length) void say('Im Elternbereich sind noch keine Zeichen freigeschaltet.');
+}
