@@ -255,3 +255,40 @@ function otherGlyph(strokes: Stroke[], gl: Glyph, tol: number): Glyph | null {
 }
 /** Ein anderes Zeichen muss mindestens so viel besser passen (Abstand × Faktor). */
 const OTHER_MARGIN = 0.85;
+
+/** Wie weit die Ober-/Unterkante neben der Vorlage liegen darf (Lineatur-Einheiten, Haus = 30). */
+export const LINE_TOL = 7;
+
+export interface LineFit {
+  ok: boolean;
+  /** Abweichung oben/unten in Einheiten: negativ = zu hoch, positiv = zu tief. */
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Sitzt das Geschriebene auf den richtigen Linien? Verglichen werden Ober- und Unterkante des
+ * Buchstabenkörpers (ohne Pünktchen) mit der Vorlage.
+ */
+export function lineFit(user: Stroke[], gl: Glyph, tol = 1): LineFit {
+  const body = (ss: Stroke[]) => ss.filter((s) => {
+    const xs = s.map((p) => p.x), ys = s.map((p) => p.y);
+    return Math.max(...xs) - Math.min(...xs) >= 7 || Math.max(...ys) - Math.min(...ys) >= 7;
+  }).flat().map((p) => p.y);
+  const uy = body(user), gy = body(gl.strokes);
+  if (!uy.length || !gy.length) return { ok: false, top: 0, bottom: 0 };
+  const top = Math.min(...uy) - Math.min(...gy);
+  const bottom = Math.max(...uy) - Math.max(...gy);
+  const t = LINE_TOL * tol;
+  return { ok: Math.abs(top) <= t && Math.abs(bottom) <= t, top, bottom };
+}
+
+/** Kindgerechter Tipp, auf welchen Linien das Zeichen sitzt, z. B. „vom Dach bis zur Grundlinie“. */
+export function lineSpan(gl: Glyph): string | null {
+  const ys = gl.strokes.filter((s) => s.length > 1).flat().map((p) => p.y);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  const from = ({ 0: 'vom Dach', 30: 'von der Mittellinie' } as Record<number, string>)[Math.round(lo / 30) * 30];
+  const to = ({ 60: 'bis zur Grundlinie', 90: 'bis in den Keller' } as Record<number, string>)[Math.round(hi / 30) * 30];
+  if (!from || !to || Math.abs(lo - Math.round(lo / 30) * 30) > 4 || Math.abs(hi - Math.round(hi / 30) * 30) > 4) return null;
+  return `${from} ${to}`;
+}

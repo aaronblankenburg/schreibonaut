@@ -1,7 +1,7 @@
 import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
 import { Board, wait } from '../engine/board';
-import { analyze, classify, heightRatio, likelyOther, sameShapePartner } from '../engine/recognize';
+import { analyze, classify, heightRatio, likelyOther, lineFit, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
 import { addStars, currentPen, record, toleranceFactor, totalStars } from '../state/progress';
@@ -20,8 +20,8 @@ export interface Round {
   task: string;
   /** Läuft nach der Ansage, bevor geschrieben wird (z. B. Punktebild ausblenden). */
   start?: () => Promise<void>;
-  /** Rückmeldung, wenn ein anderes Zeichen geschrieben wurde. */
-  wrong: (got: Glyph, expected: Glyph) => string;
+  /** Hilfe, wenn das Zeichen nicht erkannt wurde (ohne zu raten, was es sonst sein könnte). */
+  wrong: () => string;
   /** Hilfe nach einer falschen Antwort (z. B. Punktebild nochmal zeigen). */
   retry?: () => Promise<void>;
   /** Nach der gelösten Runde (z. B. Rakete startet). */
@@ -181,6 +181,14 @@ export function writeGame(cfg: GameConfig) {
           fillSlot(slot.el, gl, range);
           sfx.pop(); vibrate();
           board.burst({ x: (gl.minX + gl.maxX) / 2, y: 40 }, 18);
+          // Extra-Stern, wenn es genau auf den Linien sitzt.
+          if (lineFit(strokes, gl, tol).ok) {
+            lineStars++;
+            slot.el.classList.add('on-lines');
+            sfx.star();
+            void tell('Genau auf den Linien: Extra-Stern! ⭐', false);
+            await wait(500);
+          }
           board.clearInks();
           return mistakes;
         }
@@ -207,14 +215,17 @@ export function writeGame(cfg: GameConfig) {
           board.showGhost(false);
           board.fadeAllInks();
         } else {
+          // Groß statt klein (oder umgekehrt) sagen wir dazu – sonst raten wir nicht, was es sein könnte.
           const other = caseMsg ? null : v.kind === 'wrong' && v.other ? v.other : likelyOther(classify(strokes, uniq([...candidates, gl])), gl, tol);
           if (caseMsg) await tell(caseMsg);
           else if (other && other.char.toLowerCase() === gl.char.toLowerCase()) await tell(caseHint(gl));
-          else if (other) await tell(round.wrong(other, gl));
-          else await tell('Das konnte ich nicht gut lesen. Probier es nochmal!');
+          else {
+            await tell(`Das konnte ich nicht erkennen. ${round.wrong()}`);
+            check();
+            if (round.retry) await round.retry();
+          }
           check();
           board.fadeAllInks();
-          if (round.retry && other) await round.retry();
         }
         if (attempt >= 6) {
           // Nicht frustrieren: Lösung zeigen und weiter.
@@ -229,6 +240,7 @@ export function writeGame(cfg: GameConfig) {
       }
     }
 
+    let lineStars = 0;
     (async () => {
       let perfect = 0;
       for (let i = 0; i < rounds.length; i++) {
@@ -253,14 +265,15 @@ export function writeGame(cfg: GameConfig) {
         check();
       }
       setLeaveGuard(null);
-      const earned = perfect + 1;
+      const earned = perfect + 1 + lineStars;
       addStars(earned);
       starCount.textContent = `⭐ ${totalStars()}`;
       void say(`Geschafft! Du hast ${earned} Sterne gesammelt.`);
       await overlay(root, h('div', { class: 'finish' },
         h('div', { class: 'finish-rocket' }, '🚀'),
         h('h2', {}, 'Geschafft!'),
-        h('div', { class: 'finish-stars' }, `+${earned} ⭐`)));
+        h('div', { class: 'finish-stars' }, `+${earned} ⭐`),
+        lineStars ? h('p', {}, `davon ${lineStars} Linien-${lineStars === 1 ? 'Stern' : 'Sterne'} 📏`) : null));
       if (alive) back();
     })().catch((e) => { if (!(e instanceof Exit)) console.error(e); });
 

@@ -1,6 +1,6 @@
 import { availableWords } from '../content/words';
 import { say } from '../audio/speech';
-import { GLYPHS, shortName } from '../glyphs/glyphs';
+import { GLYPHS } from '../glyphs/glyphs';
 import { enabled } from '../state/progress';
 import { h, shuffle } from '../ui/dom';
 import { slotEl, writeGame, type Round } from './writegame';
@@ -19,7 +19,7 @@ export const wordWorkshop = writeGame({
       prompt,
       slots,
       task: `Schreib: ${w.word}`,
-      wrong: (got) => `Das ist ${shortName(got)}. Hör nochmal genau: ${w.syllables.replace(/-/g, ' – ')}`,
+      wrong: () => `Hör nochmal genau: ${w.syllables.replace(/-/g, ' – ')}`,
     };
   }),
 });

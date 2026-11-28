@@ -1,7 +1,7 @@
 import { say } from '../audio/speech';
 import { sfx } from '../audio/sfx';
 import { wait } from '../engine/board';
-import { byGroup, shortName, zahlwort } from '../glyphs/glyphs';
+import { byGroup, zahlwort } from '../glyphs/glyphs';
 import { enabled } from '../state/progress';
 import { h } from '../ui/dom';
 import { back, go } from '../ui/router';
@@ -33,7 +33,7 @@ function countdownRound(): Round {
       prompt: h('div', { class: 'math-prompt' }, row),
       slots: nc.slots,
       task: `Countdown! ${seq.slice(0, gap).map(zahlwort).join(', ')} … welche Zahl kommt jetzt?`,
-      wrong: (got) => `Das ist ${shortName(got)}. Zähl nochmal rückwärts: ${seq.slice(0, gap).map(zahlwort).join(', ')} …`,
+      wrong: () => `Zähl nochmal rückwärts: ${seq.slice(0, gap).map(zahlwort).join(', ')} …`,
       solved: async () => { rocket.classList.add('launch'); sfx.whoosh(); await wait(900); },
     };
   }
@@ -47,7 +47,7 @@ function countdownRound(): Round {
       prompt: h('div', { class: 'math-prompt' }, h('div', { class: 'num-row' }, ...seq.map((n, i) => (i === gap ? nc.cell : fixedCell(n))))),
       slots: nc.slots,
       task: `Welche Zahl fehlt? ${seq.slice(0, gap).map(zahlwort).join(', ')} …`,
-      wrong: (got) => `Das ist ${shortName(got)}. Zähl nochmal: ${seq.slice(0, gap).map(zahlwort).join(', ')} …`,
+      wrong: () => `Zähl nochmal: ${seq.slice(0, gap).map(zahlwort).join(', ')} …`,
     };
   }
   // Nachbarzahlen: Vorgänger und Nachfolger
@@ -59,7 +59,7 @@ function countdownRound(): Round {
       h('div', { class: 'num-labels' }, h('span', {}, 'Vorgänger'), h('span', {}, ''), h('span', {}, 'Nachfolger'))),
     slots: [...left.slots, ...right.slots],
     task: `Wie heißen die Nachbarzahlen von ${zahlwort(n)}? Zuerst der Vorgänger, dann der Nachfolger.`,
-    wrong: (got) => `Das ist ${shortName(got)}. Der Vorgänger ist eins weniger als ${zahlwort(n)}, der Nachfolger eins mehr.`,
+    wrong: () => `Der Vorgänger ist eins weniger als ${zahlwort(n)}, der Nachfolger eins mehr.`,
   };
 }
 
@@ -118,7 +118,7 @@ function blitzRound(): Round {
     slots: nc.slots,
     task: 'Blitzblick! Schau genau hin, wie viele Punkte es sind.',
     start: async () => { await wait(1600); cover.hidden = false; void say('Wie viele waren es? Schreib die Zahl.'); },
-    wrong: (got) => `Das ist ${shortName(got)}. Schau nochmal ganz genau hin!`,
+    wrong: () => `Schau nochmal ganz genau hin!`,
     retry: () => show(1600),
     solved: async () => { cover.hidden = true; },
   };
@@ -147,7 +147,7 @@ function shakeRound(): Round {
       h('div', { class: 'num-row' }, h('span', { class: 'num-cell' }, String(seen)), h('span', { class: 'op' }, '+'), nc.cell, h('span', { class: 'op' }, '='), h('span', { class: 'num-cell' }, String(total)))),
     slots: nc.slots,
     task: `In der Box sind ${zahlwort(total)} Sterne. ${zahlwort(seen)} siehst du. Wie viele sind unter dem Deckel?`,
-    wrong: (got) => `Das ist ${shortName(got)}. ${zahlwort(seen)} und wie viele sind zusammen ${zahlwort(total)}? Zähl weiter!`,
+    wrong: () => `${zahlwort(seen)} und wie viele sind zusammen ${zahlwort(total)}? Zähl weiter!`,
     solved: async () => { lid.classList.add('open'); sfx.star(); await wait(900); },
   };
 }

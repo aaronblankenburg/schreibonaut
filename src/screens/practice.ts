@@ -1,12 +1,12 @@
 import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
 import { Board, wait } from '../engine/board';
-import { analyze, type Verdict } from '../engine/recognize';
+import { analyze, lineFit, lineSpan, type Verdict } from '../engine/recognize';
 import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
 import type { Glyph, Pt } from '../glyphs/types';
 import {
-  awardStars, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
+  addStars, awardStars, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
 } from '../state/progress';
 import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
@@ -143,7 +143,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
     }
 
     // ── Schritt 2: Frei schreiben ──
-    async function freeStep(gl: Glyph, intro: string, keepInks = false): Promise<{ verdict: Verdict; helped: boolean }> {
+    async function freeStep(gl: Glyph, intro: string, keepInks = false): Promise<{ verdict: Verdict; helped: boolean; strokes: Pt[][] }> {
       check();
       if (!keepInks) board.clearInks();
       board.template = 'none';
@@ -162,7 +162,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
           const strokes = board.userStrokes();
           if (!strokes.length) { void tell('Schreib mit dem Finger auf die Linien!'); return; }
           board.handlers = {};
-          resolve({ verdict: analyze(strokes, gl, { tolerance: toleranceFactor() }), helped });
+          resolve({ verdict: analyze(strokes, gl, { tolerance: toleranceFactor() }), helped, strokes });
         };
         btnDone.onclick = finish;
         btnClear.onclick = () => { clearTimeout(timer); board.clearInks(); };
@@ -188,6 +188,30 @@ export function practice(queue: Glyph[], onExit: () => void) {
     }
 
 
+    // ── Extra-Stern für die richtigen Linien ──
+    let lineStars = 0;
+    async function linesCheck(gl: Glyph, strokes: Pt[][]) {
+      if (lineFit(strokes, gl, toleranceFactor()).ok) {
+        lineStars++;
+        addStars(1);
+        starCount.textContent = `⭐ ${totalStars()}`;
+        sfx.star();
+        board.burst({ x: (gl.minX + gl.maxX) / 2, y: 30 }, 24);
+        await tell('Und genau auf den Linien – ein Extra-Stern!');
+        return;
+      }
+      // Zeigen, wo es sitzen soll: Vorlage blass über die eigene Schrift legen.
+      const span = lineSpan(gl);
+      const name = shortName(gl);
+      board.showGhost(true);
+      await tell(span
+        ? `Tipp für einen Extra-Stern: ${name[0].toUpperCase()}${name.slice(1)} geht ${span}.`
+        : 'Tipp für einen Extra-Stern: Schreib genau auf die Linien, so wie die Vorlage.');
+      check();
+      await wait(600);
+      board.showGhost(false);
+    }
+
     // ── Ablauf je Zeichen ──
     async function runGlyph(gl: Glyph): Promise<number> {
       const d = describe(gl);
@@ -207,7 +231,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
       let missingDots = false;
       for (;;) {
         attempts++;
-        const { verdict, helped } = missingDots
+        const { verdict, helped, strokes } = missingDots
           ? await freeStep(gl, gl.strokes.filter((s) => s.length === 1).length > 1 ? 'Fast! Es fehlen noch die zwei Pünktchen.' : 'Fast! Es fehlt noch der Punkt.', true)
           : await freeStep(gl, attempts === 1 ? `Jetzt schreib ${d.spoken} ganz allein!` : `Probier ${d.spoken} nochmal!`);
         missingDots = false;
@@ -224,6 +248,8 @@ export function practice(queue: Glyph[], onExit: () => void) {
           board.celebrate(); sfx.success(); vibrate(40);
           dots.children[queue.indexOf(gl)]?.classList.add('done');
           await praise((t) => { bubble.textContent = t; });
+          check();
+          await linesCheck(gl, strokes);
           await wait(700);
           board.inputEnabled = true;
           return mistakes === 0 ? 3 : mistakes <= 1 ? 2 : 1;
@@ -264,9 +290,8 @@ export function practice(queue: Glyph[], onExit: () => void) {
           board.showGhost(false);
         } else {
           unclearInRow++;
-          await tell(verdict.kind === 'wrong' && verdict.other
-            ? `Das sieht aus wie ${shortName(verdict.other)}. Gesucht ist ${d.spoken}. Schau mal:`
-            : 'Hmm, das konnte ich nicht gut erkennen. Schau nochmal genau hin!');
+          // Kein Raten, was es sonst sein könnte – die Erkennung liegt dann oft daneben.
+          await tell(`Hmm, das konnte ich nicht erkennen. So geht ${d.spoken}:`);
           check();
           board.fadeAllInks();
           board.showGhost(true);
@@ -303,11 +328,12 @@ export function practice(queue: Glyph[], onExit: () => void) {
       const content = h('div', { class: 'finish' },
         h('div', { class: 'finish-rocket' }, '🚀'),
         h('h2', {}, 'Mission geschafft!'),
-        h('div', { class: 'finish-stars' }, `+${earned} ⭐`),
+        h('div', { class: 'finish-stars' }, `+${earned + lineStars} ⭐`),
+        lineStars ? h('p', {}, `davon ${lineStars} Linien-${lineStars === 1 ? 'Stern' : 'Sterne'} 📏`) : null,
         newSticker ? h('p', {}, 'Neuer Sticker: ', h('span', { class: 'big-emoji' }, newSticker)) : null,
         newPen ? h('p', {}, `Neuer Stift freigeschaltet: ${newPen.emoji} ${newPen.name}`) : null,
       );
-      void say(`Mission geschafft! Du hast ${earned} Sterne gesammelt.${newSticker ? ' Und einen neuen Sticker!' : ''}${newPen ? ` Und einen neuen Stift: ${newPen.name}!` : ''}`);
+      void say(`Mission geschafft! Du hast ${earned + lineStars} Sterne gesammelt.${newSticker ? ' Und einen neuen Sticker!' : ''}${newPen ? ` Und einen neuen Stift: ${newPen.name}!` : ''}`);
       await overlay(root, content);
       if (alive) onExit();
     })().catch((e) => { if (!(e instanceof Exit)) console.error(e); });

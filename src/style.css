@@ -210,3 +210,5 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .shape-target svg { width: 100%; height: 100%; display: block; }
 .shape-target.gone { animation: boom 0.45s forwards; pointer-events: none; }
 .shape-target.wobble { animation: wobble 0.5s; }
+.slot { position: relative; }
+.slot.on-lines::after { content: '⭐'; position: absolute; top: -9px; right: -9px; font-size: 0.85rem; }
