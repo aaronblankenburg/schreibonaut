@@ -30,7 +30,7 @@ interface Extra { mirrorOf?: string; alts?: Stroke[][] }
  * sind 60 hoch, Kleinbuchstaben 30). Die Striche werden unten nur waagerecht auf diese Breite gezogen.
  */
 const WIDTH: Record<string, number> = {
-  A: 48, B: 36, C: 44, D: 47, E: 32, F: 28, G: 45, H: 40, J: 22, K: 38, L: 29, M: 54, N: 40, O: 54,
+  A: 48, B: 36, C: 44, D: 47, E: 32, F: 28, G: 45, H: 40, J: 22, K: 38, L: 29, M: 46, N: 40, O: 54,
   P: 36, Q: 55, R: 37, S: 36, T: 40, U: 40, V: 46, W: 74, X: 43, Y: 43, Z: 39, Ä: 48, Ö: 54, Ü: 40,
   a: 26, b: 27, c: 24, d: 27, e: 27, f: 19, g: 27, h: 25, k: 24, m: 38, n: 25, o: 30, p: 27, q: 27,
   r: 18, s: 22, t: 17, u: 25, v: 27, w: 38, x: 26, y: 27, z: 23, ä: 26, ö: 30, ü: 25, ß: 24,
