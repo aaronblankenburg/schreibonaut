@@ -56,12 +56,12 @@ export const GLYPHS: Glyph[] = [
     'Erst runter und der dicke Bauch nach rechts →, zum Schluss bekommt die 5 ihren Hut.'),
   g('6', 'ziffern', [S(A(22, 38, 18, 36, 100, 180), A(15, 46, 11, 14, 180, 540))],
     'Oben rechts anfangen, runter rutschen, unten ein runder Bauch. Der Bauch ist unten!', '9'),
-  g('7', 'ziffern', [L(3, 1, 28, 1, 11, 60)],
-    'Erst nach rechts → wie die Rakete fliegt, dann schräg runter.'),
+  g('7', 'ziffern', [L(3, 1, 28, 1, 11, 60), L(12, 30, 26, 30)],
+    'Erst nach rechts → wie die Rakete fliegt, dann schräg runter, zum Schluss der Querstrich.'),
   g('8', 'ziffern', [S(A(15, 15, 10, 14, 90, 270), A(15, 44, 13, 16, 90, -270), A(15, 15, 10, 14, -90, 90))],
     'Oben anfangen, zuerst nach links ←, eine Schlange runter, unten herum und wieder hoch.'),
-  g('9', 'ziffern', [S(A(14, 16, 11, 14, 10, 370), L(25, 16, 23, 60))],
-    'Erst der Kopf oben links herum, dann der Strich runter. Der Kopf ist oben!', '6'),
+  g('9', 'ziffern', [S(A(14, 16, 11, 14, 10, 370), L(25, 16, 25, 50), A(16, 50, 9, 10, 0, -160))],
+    'Erst der Kopf oben links herum, dann runter und unten ein Haken zur Rakete ←. Der Kopf ist oben!', '6'),
 
   // ───────────── Großbuchstaben ─────────────
   g('A', 'buchstaben', bigA(), 'Von unten schräg hoch zur Spitze, schräg runter, dann der Querstrich – wie ein Raketenzelt.'),
@@ -140,7 +140,7 @@ export const GLYPHS: Glyph[] = [
   g('k', 'buchstaben', [L(3, 0, 3, 60), L(22, 30, 4, 47), L(4, 47, 23, 60)],
     'Erst der lange Stock, dann von rechts zum Stock hin und wieder weg.',
     { alts: [[L(3, 0, 3, 60), L(4, 47, 22, 30), L(4, 47, 23, 60)]] }),
-  g('l', 'buchstaben', [L(6, 0, 6, 60)], 'Ein langer Strich von ganz oben bis zur Grundlinie.'),
+  g('l', 'buchstaben', [S(L(6, 0, 6, 53), A(12, 53, 6, 7, 180, 290))], 'Von ganz oben runter und unten ein kleiner Haken nach rechts →.'),
   g('m', 'buchstaben', [L(3, 30, 3, 60), S(L(3, 60, 3, 40), A(10.5, 40, 7.5, 10, 180, 0), L(18, 40, 18, 60)), S(L(18, 60, 18, 40), A(25.5, 40, 7.5, 10, 180, 0), L(33, 40, 33, 60))],
     'Stock runter, wieder hoch und zwei Bögen nach rechts →.',
     { alts: [[L(3, 30, 3, 60), S(A(10.5, 40, 7.5, 10, 180, 0), L(18, 40, 18, 60)), S(A(25.5, 40, 7.5, 10, 180, 0), L(33, 40, 33, 60))]] }),
@@ -207,14 +207,14 @@ export const GROUP_INFO: Record<Group, { name: string; planet: string; color: st
   buchstaben: { name: 'Buchstaben-Planet', planet: '🌍', color: '#4cc9f0' },
 };
 
-/** Anlautwörter, damit das Kind weiß, welches Zeichen gemeint ist. */
+/** Anlautwörter der Buchstabentabelle von PASSWORT LUPE (so kennt das Kind die Buchstaben). */
 export const ANLAUT: Record<string, [string, string]> = {
-  a: ['Affe', '🐒'], b: ['Ball', '⚽'], c: ['Clown', '🤡'], d: ['Dino', '🦕'], e: ['Elefant', '🐘'],
-  f: ['Fisch', '🐟'], g: ['Giraffe', '🦒'], h: ['Hund', '🐶'], i: ['Igel', '🦔'], j: ['Jojo', '🪀'],
-  k: ['Katze', '🐱'], l: ['Löwe', '🦁'], m: ['Maus', '🐭'], n: ['Nase', '👃'], o: ['Ohr', '👂'],
-  p: ['Pinguin', '🐧'], q: ['Qualle', '🪼'], r: ['Rakete', '🚀'], s: ['Sonne', '☀️'], t: ['Tiger', '🐯'],
-  u: ['Uhu', '🦉'], v: ['Vogel', '🐦'], w: ['Wal', '🐳'], x: ['Taxi', '🚕'], y: ['Yacht', '⛵'],
-  z: ['Zebra', '🦓'], ä: ['Äpfel', '🍎'], ö: ['Öl', '🛢️'], ü: ['Überraschung', '🎁'], ß: ['Fuß', '🦶'],
+  a: ['Ameise', '🐜'], b: ['Birne', '🍐'], c: ['Computer', '💻'], d: ['Dose', '🥫'], e: ['Esel', '🫏'],
+  f: ['Feder', '🪶'], g: ['Gabel', '🍴'], h: ['Hose', '👖'], i: ['Insel', '🏝️'], j: ['Jacke', '🧥'],
+  k: ['Kuchen', '🍰'], l: ['Lupe', '🔍'], m: ['Maler', '🧑‍🎨'], n: ['Nase', '👃'], o: ['Oma', '👵'],
+  p: ['Pinsel', '🖌️'], q: ['Qualle', '🪼'], r: ['Rutsche', '🛝'], s: ['Sonne', '☀️'], t: ['Tube', '🧴'],
+  u: ['Ufo', '🛸'], v: ['Vogel', '🐦'], w: ['Wolke', '☁️'], x: ['Xylophon', '🎶'], y: ['Yak', '🦬'],
+  z: ['Ziege', '🐐'], ä: ['Äpfel', '🍎'], ö: ['Öl', '🛢️'], ü: ['Überholverbot', '🚫'], ß: ['Straße', '🛣️'],
 };
 
 const ZAHLWORT = ['Null', 'Eins', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun'];
