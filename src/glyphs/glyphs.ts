@@ -25,10 +25,29 @@ import type { Glyph, Group, Stroke } from './types';
 
 interface Extra { mirrorOf?: string; alts?: Stroke[][] }
 
+/*
+ * Breite der Buchstaben wie in der Buchstabentabelle von PASSWORT LUPE (in Einheiten; Großbuchstaben
+ * sind 60 hoch, Kleinbuchstaben 30). Die Striche werden unten nur waagerecht auf diese Breite gezogen.
+ */
+const WIDTH: Record<string, number> = {
+  A: 52, B: 38, C: 48, D: 46, E: 36, F: 33, G: 50, H: 44, J: 26, K: 42, L: 32, M: 54, N: 44, O: 54,
+  P: 37, Q: 54, R: 40, S: 38, T: 42, U: 44, V: 52, W: 74, X: 48, Y: 48, Z: 42, Ä: 52, Ö: 54, Ü: 44,
+  a: 26, b: 27, c: 24, d: 27, e: 27, f: 19, g: 27, h: 25, k: 24, m: 38, n: 25, o: 30, p: 27, q: 27,
+  r: 18, s: 22, t: 17, u: 25, v: 27, w: 38, x: 26, y: 27, z: 23, ä: 26, ö: 30, ü: 25, ß: 24,
+};
+
 function g(char: string, group: Group, strokes: Stroke[], hint: string, extra: string | Extra = {}): Glyph {
-  const { mirrorOf, alts } = typeof extra === 'string' ? { mirrorOf: extra, alts: undefined } : extra;
+  let { mirrorOf, alts } = typeof extra === 'string' ? { mirrorOf: extra, alts: undefined as Stroke[][] | undefined } : extra;
   let minX = Infinity, maxX = -Infinity;
   for (const s of strokes) for (const p of s) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); }
+  const target = WIDTH[char];
+  if (target && maxX > minX) {
+    const f = target / (maxX - minX), x0 = minX;
+    const widen = (st: Stroke[]) => st.map((s) => s.map((p) => ({ x: x0 + (p.x - x0) * f, y: p.y })));
+    strokes = widen(strokes);
+    alts = alts?.map(widen);
+    maxX = x0 + (maxX - x0) * f;
+  }
   return { char, group, strokes, hint, mirrorOf, alts, minX, maxX };
 }
 
@@ -75,9 +94,11 @@ export const GLYPHS: Glyph[] = [
     'Erst der Stock, dann drei Striche nach rechts →, von oben nach unten.'),
   g('F', 'buchstaben', [L(3, 0, 3, 60), L(3, 0, 25, 0), L(3, 30, 21, 30)],
     'Erst der Stock, dann zwei Striche nach rechts →.'),
-  g('G', 'buchstaben', [A(19, 30, 17, 30, 45, 360), L(36, 30, 24, 30)],
-    'Wie ein C, rechts bis zur Mitte hoch, dann ein kleiner Strich nach innen.',
-    { alts: [[A(19, 30, 17, 30, 45, 360), L(24, 30, 36, 30)]] }),
+  // Form wie in der LUPE-Buchstabentabelle: runder Bogen, rechts unten Ecke und gerader Stiel
+  // bis knapp unter die Mitte, darauf der Querstrich.
+  g('G', 'buchstaben', [S(A(19, 30, 17, 30, 45, 290), L(24.8, 58.2, 31, 58.6, 35, 56, 35, 34)), L(35, 34, 24, 34)],
+    'Wie ein C, unten rechts gerade hoch bis zur Mitte, dann ein kleiner Strich nach innen.',
+    { alts: [[S(A(19, 30, 17, 30, 45, 290), L(24.8, 58.2, 31, 58.6, 35, 56, 35, 34)), L(24, 34, 35, 34)]] }),
   g('H', 'buchstaben', [L(3, 0, 3, 60), L(27, 0, 27, 60), L(3, 30, 27, 30)],
     'Zwei Stöcke von oben, dann die Brücke nach rechts →.'),
   g('I', 'buchstaben', [L(5, 0, 5, 60)], 'Ein gerader Strich von oben nach unten.'),
@@ -108,7 +129,7 @@ export const GLYPHS: Glyph[] = [
     { alts: [[L(1, 0, 29, 0), L(15, 0, 15, 60)]] }),
   g('U', 'buchstaben', bigU(), 'Runter, unten herum und wieder hoch.'),
   g('V', 'buchstaben', [L(2, 0, 15, 60, 28, 0)], 'Schräg runter und wieder schräg hoch.'),
-  g('W', 'buchstaben', [L(1, 0, 9, 60, 17, 14, 25, 60, 33, 0)], 'Runter, hoch, runter, hoch – ohne abzusetzen.'),
+  g('W', 'buchstaben', [L(1, 0, 9, 60, 17, 2, 25, 60, 33, 0)], 'Runter, hoch, runter, hoch – ohne abzusetzen.'),
   g('X', 'buchstaben', [L(3, 0, 27, 60), L(3, 60, 27, 0)], 'Erst von links oben nach rechts unten ↘, dann von links unten nach rechts oben ↗.'),
   g('Y', 'buchstaben', [L(2, 0, 15, 30), L(15, 30, 28, 0), L(15, 30, 15, 60)], 'Schräg runter zur Mitte, schräg hoch nach rechts, dann der Stiel.',
     { alts: [[L(2, 0, 15, 30), L(28, 0, 15, 30), L(15, 30, 15, 60)]] }),
@@ -161,7 +182,7 @@ export const GLYPHS: Glyph[] = [
     'Runter mit kleinem Haken nach rechts →, dann der Querstrich.'),
   g('u', 'buchstaben', smallU(), 'Runter, herum und hoch, dann der Stock rechts runter.'),
   g('v', 'buchstaben', [L(2, 30, 14, 60, 26, 30)], 'Schräg runter und wieder hoch.'),
-  g('w', 'buchstaben', [L(1, 30, 8, 60, 16, 38, 24, 60, 31, 30)], 'Runter, hoch, runter, hoch.'),
+  g('w', 'buchstaben', [L(1, 30, 8, 60, 16, 31, 24, 60, 31, 30)], 'Runter, hoch, runter, hoch.'),
   g('x', 'buchstaben', [L(3, 30, 25, 60), L(3, 60, 25, 30)], 'Erst von links oben nach rechts unten ↘, dann von links unten nach rechts oben ↗.',
     { alts: [[L(3, 60, 25, 30), L(3, 30, 25, 60)]] }),
   g('y', 'buchstaben', [L(2, 30, 14, 60), L(26, 30, 8, 90)], 'Kurzer Strich, dann der lange Strich in den Keller.'),

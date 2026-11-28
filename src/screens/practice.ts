@@ -143,9 +143,9 @@ export function practice(queue: Glyph[], onExit: () => void) {
     }
 
     // ── Schritt 2: Frei schreiben ──
-    async function freeStep(gl: Glyph, intro: string): Promise<{ verdict: Verdict; helped: boolean }> {
+    async function freeStep(gl: Glyph, intro: string, keepInks = false): Promise<{ verdict: Verdict; helped: boolean }> {
       check();
-      board.clearInks();
+      if (!keepInks) board.clearInks();
       board.template = 'none';
       board.tracer = null;
       board.showGhost(false);
@@ -204,10 +204,16 @@ export function practice(queue: Glyph[], onExit: () => void) {
 
       let attempts = 0;
       let unclearInRow = 0;
+      let missingDots = false;
       for (;;) {
         attempts++;
-        const { verdict, helped } = await freeStep(gl, attempts === 1 ? `Jetzt schreib ${d.spoken} ganz allein!` : `Probier ${d.spoken} nochmal!`);
+        const { verdict, helped } = missingDots
+          ? await freeStep(gl, gl.strokes.filter((s) => s.length === 1).length > 1 ? 'Fast! Es fehlen noch die zwei Pünktchen.' : 'Fast! Es fehlt noch der Punkt.', true)
+          : await freeStep(gl, attempts === 1 ? `Jetzt schreib ${d.spoken} ganz allein!` : `Probier ${d.spoken} nochmal!`);
+        missingDots = false;
         check();
+        // Nur die Pünktchen fehlen: Schrift stehen lassen, Punkte ergänzen lassen.
+        if (verdict.kind === 'dots') { missingDots = true; attempts--; sfx.hint(); continue; }
         if (helped) mistakes += 0.5;
         setButtons('busy');
         board.inputEnabled = false;

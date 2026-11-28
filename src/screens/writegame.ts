@@ -185,6 +185,14 @@ export function writeGame(cfg: GameConfig) {
           return mistakes;
         }
 
+        // Nur die Pünktchen fehlen: Schrift stehen lassen, Punkte ergänzen lassen.
+        if (v.kind === 'dots') {
+          sfx.hint();
+          await tell(gl.strokes.filter((s) => s.length === 1).length > 1 ? 'Fast! Es fehlen noch die zwei Pünktchen.' : 'Fast! Es fehlt noch der Punkt.');
+          attempt--;
+          continue;
+        }
+
         mistakes++;
         sfx.hint();
         if (v.kind === 'mirrored' || v.kind === 'upsideDown') {

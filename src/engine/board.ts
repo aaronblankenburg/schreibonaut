@@ -77,11 +77,16 @@ export class Board {
     this.canvas.width = Math.round(r.width * this.dpr);
     this.canvas.height = Math.round(r.height * this.dpr);
     this.anchorW = Math.min(this.W * 0.17, 80);
-    // Vertikal: −16 (Umlaut-Punkte) … 98 Einheiten
-    this.s = Math.min(this.H / 116, (this.W - this.anchorW - 16) / 46);
-    this.oy = (this.H - 114 * this.s) / 2 + 16 * this.s;
+    this.computeScale();
     this.layoutGlyph();
     this.paintBackground();
+  }
+
+  /** Maßstab: Höhe −16 … 98 Einheiten muss passen, und die Breite des Zeichens (breite wie W, M). */
+  private computeScale() {
+    const gw = this.glyph ? this.glyph.maxX - this.glyph.minX : 30;
+    this.s = Math.min(this.H / 116, (this.W - this.anchorW - 16) / Math.max(60, gw + 14));
+    this.oy = (this.H - 114 * this.s) / 2 + 16 * this.s;
   }
 
   private layoutGlyph() {
@@ -92,8 +97,11 @@ export class Board {
   }
 
   setGlyph(g: Glyph | null) {
+    const before = this.s;
     this.glyph = g;
+    if (this.W) this.computeScale();
     this.layoutGlyph();
+    if (this.W && this.s !== before) this.paintBackground();
   }
 
   private paintBackground() {

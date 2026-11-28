@@ -2,7 +2,7 @@ import { byGroup } from '../glyphs/glyphs';
 import type { Glyph, Pt, Stroke } from '../glyphs/types';
 import { cloud, cloudDistance, dist, mirrorX, mirrorY, normalizer, orderedDistance, pathLength, resampleAll, resampleStroke } from './geom';
 
-export type VerdictKind = 'ok' | 'mirrored' | 'upsideDown' | 'direction' | 'order' | 'wrong' | 'unclear' | 'empty';
+export type VerdictKind = 'ok' | 'mirrored' | 'upsideDown' | 'direction' | 'order' | 'dots' | 'wrong' | 'unclear' | 'empty';
 
 export interface Verdict {
   kind: VerdictKind;
@@ -102,6 +102,14 @@ export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}):
   // Bei Z, S, N … ist „gespiegelt“ und „auf dem Kopf“ dieselbe Form – dann sagen wir „gespiegelt“.
   if (mirrored || (flipped && t.pointSymmetric)) return { kind: 'mirrored', ...base };
   if (flipped) return { kind: 'upsideDown', ...base };
+  // Punkte vergessen (i, j, ä, ö, ü)? Passt der Rest zum Zeichen ohne Punkte, nur darauf hinweisen.
+  const neededDots = gl.strokes.filter((s) => s.length === 1).length;
+  if (neededDots > 0 && countDots(strokes) < neededDots) {
+    const body = gl.strokes.filter((s) => s.length > 1);
+    const userBody = strokes.filter((s) => pathLength(s) >= 7);
+    if (userBody.length && cloudDistance(cloud(userBody, N), cloud(body, N)) <= SHAPE_OK * tol) return { kind: 'dots', ...base };
+  }
+
   if (dOk > SHAPE_OK * tol) {
     const other = otherGlyph(strokes, gl, tol);
     return other ? { kind: 'wrong', other, ...base } : { kind: 'unclear', ...base };
@@ -191,9 +199,25 @@ export function classify(user: Stroke[], candidates: Glyph[], withMirrors = true
   return out.sort((a, b) => a.d - b.d);
 }
 
-/** Groß- und Kleinbuchstabe mit (fast) gleicher Form, z. B. O/o, S/s – nur die Größe unterscheidet sie. */
+/** Buchstabe ohne Pünktchen: Ü → U, ä → a. */
+const base = (c: string) => c.normalize('NFD')[0];
+
+/** Wie viele Punkte (sehr kurze Striche) hat das Kind gesetzt? */
+function countDots(strokes: Stroke[]): number {
+  return strokes.filter((s) => {
+    const xs = s.map((p) => p.x), ys = s.map((p) => p.y);
+    return Math.max(...xs) - Math.min(...xs) < 7 && Math.max(...ys) - Math.min(...ys) < 7;
+  }).length;
+}
+
+/**
+ * Zeichen, die sich nur in Größe oder Pünktchen unterscheiden (O/o, S/s, U/Ü) – das entscheidet
+ * nicht der Formvergleich, sondern Höhe bzw. Punktprüfung.
+ */
 export function sameShapePartner(a: Glyph, b: Glyph): boolean {
-  if (a === b || a.char.toLowerCase() !== b.char.toLowerCase()) return false;
+  if (a === b) return false;
+  if (base(a.char) === base(b.char) && a.char !== b.char && (a.char === a.char.toUpperCase()) === (b.char === b.char.toUpperCase())) return true;
+  if (a.char.toLowerCase() !== b.char.toLowerCase()) return false;
   return cloudDistance(coarseTemplates(a).ok, coarseTemplates(b).ok) < 0.06;
 }
 

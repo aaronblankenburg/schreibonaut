@@ -68,3 +68,16 @@ describe('falsche Zeichen werden abgelehnt', () => {
     expect(bad / n).toBeLessThan(0.01);
   }, 120000);
 });
+
+describe('Pünktchen', () => {
+  it('i ohne Punkt und ü ohne Pünktchen: Hinweis statt richtig', () => {
+    const i = GLYPH_MAP.get('i')!, ue = GLYPH_MAP.get('ü')!;
+    expect(analyze([i.strokes[0]], i).kind).toBe('dots');
+    expect(analyze(ue.strokes.filter((s) => s.length > 1), ue).kind).toBe('dots');
+    expect(analyze(ue.strokes, ue).kind).toBe('ok');
+  });
+  it('U wird nicht für Ü gehalten', () => {
+    const U = GLYPH_MAP.get('U')!;
+    expect(likelyOther(classify(U.strokes, byGroup('buchstaben')), U)).toBeNull();
+  });
+});
