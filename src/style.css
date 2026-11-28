@@ -54,7 +54,9 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .home-head { display: flex; align-items: center; gap: 12px; }
 .home-head h1 { flex: 1; font-size: 2rem; letter-spacing: 0.5px; background: linear-gradient(90deg, #ffd23f, #ff5d73, #4cc9f0); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lock { opacity: 0.55; width: 44px; height: 44px; font-size: 1.1rem; }
-.home-rocket { font-size: 70px; text-align: center; animation: float 3s ease-in-out infinite; transform: rotate(45deg); }
+.home-rocket { display: flex; justify-content: center; animation: float 3s ease-in-out infinite; }
+.home-rocket svg { width: 130px; height: auto; filter: drop-shadow(0 6px 14px rgba(255, 183, 3, 0.25)); }
+@media (prefers-reduced-motion: reduce) { .home-rocket { animation: none; } }
 @keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 .planets { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .planet {

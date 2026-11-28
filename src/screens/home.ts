@@ -4,6 +4,7 @@ import { byGroup, GLYPHS, GROUP_INFO, UNITS } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import { enabled, pickUnits, stats, totalStars, troubleGlyphs } from '../state/progress';
 import { h } from '../ui/dom';
+import { logo } from '../ui/logo';
 import { back, go } from '../ui/router';
 import { detective } from './detective';
 import { mathStation } from './math';
@@ -35,7 +36,7 @@ export function home(root: HTMLElement) {
       h('h1', {}, 'Schreibonaut'),
       h('span', { class: 'star-count' }, `⭐ ${totalStars()}`),
       h('button', { class: 'icon-btn lock', 'aria-label': 'Elternbereich', onclick: () => go(parentsGate) }, '🔒')),
-    h('div', { class: 'home-rocket' }, '🚀'),
+    logo('home-rocket'),
     h('button', {
       class: 'btn huge primary', onclick: () => {
         sfx.whoosh();
