@@ -7,11 +7,13 @@ import type { Glyph } from '../glyphs/types';
 import { addStars, detectiveBest, pickMix, record, setDetectiveBest, totalStars } from '../state/progress';
 import { ask, glyphSvg, h, overlay, shuffle } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
+import { holdTimeLimit } from '../ui/timelimit';
 
 const ROUNDS = 6;
 
 /** Mini-Spiel: richtig herum geschriebene Zeichen-Asteroiden abschießen, gespiegelte stehen lassen. */
 export function detective(root: HTMLElement) {
+  const releaseTime = holdTimeLimit();
   let alive = true;
   const candidates = GLYPHS.filter((g) => !isSymmetric(g));
   const targets: Glyph[] = pickMix(candidates, ROUNDS);
@@ -85,7 +87,7 @@ export function detective(root: HTMLElement) {
   if (!targets.length) {
     bubble.textContent = 'Hier gibt es noch nichts zu entdecken. Im Elternbereich werden die Zeichen freigeschaltet, die schon dran waren.';
     setLeaveGuard(null);
-    return () => { alive = false; stopSpeaking(); };
+    return () => { alive = false; releaseTime(); stopSpeaking(); };
   }
 
   (async () => {
@@ -108,5 +110,5 @@ export function detective(root: HTMLElement) {
     if (alive) back();
   })();
 
-  return () => { alive = false; stopSpeaking(); };
+  return () => { alive = false; releaseTime(); stopSpeaking(); };
 }

@@ -10,12 +10,22 @@ import { logo } from './logo';
 import { go, start } from './router';
 
 let paused = false;
+/** Laufende Missionen/Spiele – die dürfen fertig gemacht werden, auch wenn die Zeit um ist. */
+let holds = 0;
+let overtimeSaid = false;
 let blocker: HTMLElement | null = null;
 let warned = new Set<number>();
 let lastLimit = -1;
 
 /** Im Elternbereich läuft die Uhr nicht. */
 export function setTimePaused(p: boolean) { paused = p; setTimeout(() => tick(0)); } // nicht mitten im Bildschirmwechsel
+
+/** Eine Mission läuft: Ist die Zeit um, darf sie noch fertig gemacht werden. Gibt die Freigabe zurück. */
+export function holdTimeLimit(): () => void {
+  holds++;
+  let done = false;
+  return () => { if (done) return; done = true; holds--; setTimeout(() => tick(0)); };
+}
 
 /** „noch 12 Minuten“ */
 export function remainingText(ms = remainingToday()): string {
@@ -56,7 +66,13 @@ export function startTimeLimit(home: Parameters<typeof start>[0], gate: Paramete
       }
     }
     const over = lim > 0 && left <= 0 && !paused;
-    if (over && !blocker) block();
+    if (over && holds > 0) {
+      if (!overtimeSaid) {
+        overtimeSaid = true;
+        void say('Die Zeit ist um. Mach deine Mission noch fertig, dann ist Schluss für heute.', { interrupt: false });
+      }
+    } else if (over && !blocker) block();
+    if (!over) overtimeSaid = false;
     if (!over && blocker) { blocker.remove(); blocker = null; }
   }
 

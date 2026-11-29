@@ -10,6 +10,7 @@ import {
 } from '../state/progress';
 import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
+import { holdTimeLimit } from '../ui/timelimit';
 
 
 class Exit extends Error {}
@@ -20,6 +21,7 @@ class Exit extends Error {}
  */
 export function practice(queue: Glyph[], onExit: () => void) {
   return (root: HTMLElement) => {
+    const releaseTime = holdTimeLimit();
     let alive = true;
     const check = () => { if (!alive) throw new Exit(); };
 
@@ -338,7 +340,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
       if (alive) onExit();
     })().catch((e) => { if (!(e instanceof Exit)) console.error(e); });
 
-    return () => { alive = false; stopSpeaking(); board.destroy(); };
+    return () => { alive = false; releaseTime(); stopSpeaking(); board.destroy(); };
   };
 }
 

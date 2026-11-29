@@ -7,6 +7,7 @@ import type { Glyph } from '../glyphs/types';
 import { addStars, currentPen, record, toleranceFactor, totalStars } from '../state/progress';
 import { ask, glyphRange, glyphSvg, h, overlay } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
+import { holdTimeLimit } from '../ui/timelimit';
 
 /** Ein Kästchen, in das ein Zeichen geschrieben wird. */
 export interface Slot { glyph: Glyph; el: HTMLElement }
@@ -60,6 +61,7 @@ export function numberGlyphs(n: number): Glyph[] {
 /** Ein Spiel aus mehreren Runden, in denen Zeichen in Kästchen geschrieben werden. */
 export function writeGame(cfg: GameConfig) {
   return (root: HTMLElement) => {
+    const releaseTime = holdTimeLimit();
     let alive = true;
     const check = () => { if (!alive) throw new Exit(); };
     const rounds = typeof cfg.rounds === 'function' ? cfg.rounds() : cfg.rounds;
@@ -277,7 +279,7 @@ export function writeGame(cfg: GameConfig) {
       if (alive) back();
     })().catch((e) => { if (!(e instanceof Exit)) console.error(e); });
 
-    return () => { alive = false; stopSpeaking(); board.destroy(); };
+    return () => { alive = false; releaseTime(); stopSpeaking(); board.destroy(); };
   };
 }
 

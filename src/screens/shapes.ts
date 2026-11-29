@@ -4,6 +4,7 @@ import { wait } from '../engine/board';
 import { addStars, totalStars } from '../state/progress';
 import { ask, h, overlay, pick, shuffle } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
+import { holdTimeLimit } from '../ui/timelimit';
 
 type Kind = 'kreis' | 'dreieck' | 'quadrat' | 'rechteck' | 'viereck';
 type Target = Kind;
@@ -74,6 +75,7 @@ const TARGETS: Target[] = ['kreis', 'dreieck', 'quadrat', 'rechteck', 'viereck']
 
 /** Formen-Jagd: alle Formen einer Art antippen (abschießen). */
 export function shapeHunt(root: HTMLElement) {
+  const releaseTime = holdTimeLimit();
   let alive = true;
   const rounds: Target[] = [...shuffle(TARGETS), pick(TARGETS)];
   const starCount = h('span', { class: 'star-count' }, `⭐ ${totalStars()}`);
@@ -153,5 +155,5 @@ export function shapeHunt(root: HTMLElement) {
     if (alive) back();
   })();
 
-  return () => { alive = false; stopSpeaking(); };
+  return () => { alive = false; releaseTime(); stopSpeaking(); };
 }
