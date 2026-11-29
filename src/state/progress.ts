@@ -26,6 +26,8 @@ export interface Settings {
   locked: string[];
   /** Name der gewählten Systemstimme ('' = automatisch). */
   voiceName: string;
+  /** Übungszeit pro Tag in Minuten (0 = unbegrenzt). */
+  dailyLimit: number;
 }
 
 interface Save {
@@ -36,6 +38,8 @@ interface Save {
   settings: Settings;
   voices: string[];
   detectiveBest: number;
+  /** Heute verbrauchte Übungszeit. */
+  usage?: { day: string; ms: number; extra?: number };
 }
 
 const KEY = 'schreibonaut.v1';
@@ -52,7 +56,7 @@ const defaults = (): Save => ({
   stats: {},
   totalStars: 0,
   pen: 'stern',
-  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked() },
+  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked(), dailyLimit: 0 },
   voices: [],
   detectiveBest: 0,
 });
@@ -190,4 +194,29 @@ function pickWeighted<T>(pool: { g: T; w: number }[], n: number): T[] {
     out.push(pool.splice(i < 0 ? 0 : i, 1)[0].g);
   }
   return out;
+}
+
+// ── Übungszeit pro Tag ──
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const usage = () => (data.usage?.day === today() ? data.usage : { day: today(), ms: 0, extra: 0 });
+/** Heute verbrauchte Zeit in ms (an einem neuen Tag automatisch 0). */
+export const usedToday = () => usage().ms;
+export function addUsage(ms: number, save: boolean) {
+  const u = usage();
+  data.usage = { ...u, ms: u.ms + ms };
+  if (save) persist();
+}
+/** Verbleibende Zeit in ms, `Infinity` ohne Begrenzung. */
+export function remainingToday(): number {
+  const lim = data.settings.dailyLimit;
+  const u = usage();
+  return lim > 0 ? Math.max(0, lim * 60000 + (u.extra ?? 0) - u.ms) : Infinity;
+}
+/** Eltern: heute Zeit dazugeben; `Infinity` gibt wieder die volle Tageszeit. */
+export function giveTime(ms: number) {
+  const u = usage();
+  const add = ms === Infinity ? data.settings.dailyLimit * 60000 - remainingToday() : ms;
+  const extra = (u.extra ?? 0) + Math.max(0, add);
+  data.usage = { ...u, extra };
+  persist();
 }

@@ -2,9 +2,10 @@ import { say } from '../audio/speech';
 import { sfx } from '../audio/sfx';
 import { byGroup, GLYPHS, GROUP_INFO, UNITS } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
-import { enabled, pickUnits, stats, totalStars, troubleGlyphs } from '../state/progress';
+import { enabled, pickUnits, settings, stats, totalStars, troubleGlyphs } from '../state/progress';
 import { h } from '../ui/dom';
 import { logo } from '../ui/logo';
+import { remainingText } from '../ui/timelimit';
 import { back, go } from '../ui/router';
 import { detective } from './detective';
 import { mathStation } from './math';
@@ -37,6 +38,7 @@ export function home(root: HTMLElement) {
       h('span', { class: 'star-count' }, `⭐ ${totalStars()}`),
       h('button', { class: 'icon-btn lock', 'aria-label': 'Elternbereich', onclick: () => go(parentsGate) }, '🔒')),
     logo('home-rocket'),
+    h('div', { class: 'fuel-label', hidden: settings().dailyLimit <= 0 }, settings().dailyLimit > 0 ? `⛽ ${remainingText()}` : ''),
     h('button', {
       class: 'btn huge primary', onclick: () => {
         sfx.whoosh();

@@ -214,3 +214,14 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .shape-target.wobble { animation: wobble 0.5s; }
 .slot { position: relative; }
 .slot.on-lines::after { content: '⭐'; position: absolute; top: -9px; right: -9px; font-size: 0.85rem; }
+
+/* Übungszeit: Treibstoff-Balken oben, Hinweis auf dem Startbildschirm, Sperre */
+.fuel { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 6px; background: rgba(255, 255, 255, 0.08); z-index: 20; pointer-events: none; }
+.fuel-bar { height: 100%; background: linear-gradient(90deg, #ffb703, var(--gold)); border-radius: 0 3px 3px 0; transition: width 1s linear; }
+.fuel.low .fuel-bar { background: linear-gradient(90deg, var(--pink), #ff8c5d); }
+.fuel-label { text-align: center; font-weight: 800; color: var(--gold); margin-top: -8px; }
+.timeup { z-index: 30; background: rgba(5, 8, 25, 0.94); }
+.timeup-rocket svg { width: 120px; height: auto; }
+.timeup h2 { margin: 0; font-size: 1.8rem; color: var(--gold); }
+.timeup p { margin: 0; max-width: 26ch; }
+.timeup-parents { align-self: center; font-size: 0.9rem; opacity: 0.8; }

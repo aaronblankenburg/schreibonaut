@@ -2,10 +2,11 @@ import { germanVoices, onVoicesChanged, playClip, say } from '../audio/speech';
 import { GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
-  allStats, isUnlocked, resetAll, setUnitUnlocked, settings, updateSettings, voices, setVoices, type Tolerance,
+  allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, type Tolerance,
 } from '../state/progress';
 import { h, starsText } from '../ui/dom';
 import { back, replace } from '../ui/router';
+import { remainingText, setTimePaused } from '../ui/timelimit';
 
 /** Einfache Sperre: eine Rechenaufgabe, die Erstklässler noch nicht lösen. */
 export function parentsGate(root: HTMLElement) {
@@ -22,6 +23,8 @@ export function parentsGate(root: HTMLElement) {
     h('p', {}, `Bitte lösen: ${a} × ${b} = ?`), input,
     h('button', { class: 'btn big primary', onclick: submit }, 'Öffnen'), msg));
   input.focus();
+  setTimePaused(true);
+  return () => setTimePaused(false);
 }
 
 export function parents(root: HTMLElement) {
@@ -123,6 +126,23 @@ export function parents(root: HTMLElement) {
     }
   };
 
+  // ── Übungszeit ──
+  const timeInfo = h('p', { class: 'muted' });
+  const timeBtns = h('div', { class: 'home-row' },
+    h('button', { class: 'btn', onclick: () => { giveTime(10 * 60000); showTime(); } }, '＋ 10 Minuten'),
+    h('button', { class: 'btn', onclick: () => { giveTime(Infinity); showTime(); } }, 'Heute wieder freigeben'));
+  const showTime = () => {
+    const used = Math.floor(usedToday() / 60000);
+    const lim = settings().dailyLimit;
+    timeInfo.textContent = lim > 0
+      ? `Heute geübt: ${used} Min. – ${remainingToday() > 0 ? remainingText() : 'Zeit ist aufgebraucht'}.`
+      : `Heute geübt: ${used} Min. Keine Begrenzung eingestellt.`;
+    timeBtns.hidden = lim <= 0;
+  };
+  const limitSel = h('select', { onchange: (e: Event) => { updateSettings({ dailyLimit: Number((e.target as HTMLSelectElement).value) }); showTime(); } },
+    ...[0, 10, 15, 20, 30, 45, 60].map((m) => h('option', { value: String(m), selected: st.dailyLimit === m }, m ? `${m} Minuten` : 'unbegrenzt')));
+  showTime();
+
   root.append(h('div', { class: 'screen parents' },
     h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Zurück', onclick: back }, '←'), h('h2', {}, 'Elternbereich')),
     section('Fortschritt (Baustellen zuerst)', table,
@@ -133,6 +153,10 @@ export function parents(root: HTMLElement) {
       h('label', { class: 'row' }, 'Stimme: ', voiceSel,
         h('button', { class: 'btn', onclick: () => void say('Hallo! So klinge ich. Schreib mit mir!') }, '▶')),
       toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
+    section('Übungszeit pro Tag',
+      h('label', { class: 'row' }, 'Darf üben: ', limitSel),
+      h('p', { class: 'muted' }, 'Ein Treibstoff-Balken oben zeigt deinem Kind, wie viel Zeit noch bleibt. Fünf Minuten und eine Minute vor Schluss gibt es eine Ansage. Ist die Zeit um, geht es erst am nächsten Tag weiter – oder wenn du hier Zeit dazugibst. Im Elternbereich läuft die Uhr nicht.'),
+      timeInfo, timeBtns),
     section('Was war schon dran?',
       h('p', { class: 'muted' }, 'Nur grün markierte Zeichen werden geübt. Die Buchstaben stehen in der Reihenfolge der Fibel PASSWORT LUPE. Kommt in der Schule ein neuer dazu, tippe „Neu in der Schule“. Die anderen sieht dein Kind mit Schloss als „kommt bald“.'),
       unlockSection('buchstaben'), unlockSection('ziffern')),
@@ -144,4 +168,6 @@ export function parents(root: HTMLElement) {
       class: 'btn danger', onclick: () => { if (confirm('Wirklich alle Sterne und Statistiken löschen?')) { resetAll(); replace(parents); } },
     }, 'Fortschritt löschen')),
   ));
+  setTimePaused(true);
+  return () => setTimePaused(false);
 }
