@@ -225,3 +225,27 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .timeup h2 { margin: 0; font-size: 1.8rem; color: var(--gold); }
 .timeup p { margin: 0; max-width: 26ch; }
 .timeup-parents { align-self: center; font-size: 0.9rem; opacity: 0.8; }
+
+/* Eltern: Lernverlauf */
+.trend-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.trend-tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trend-tile strong { font-size: 1.5rem; }
+.trend-tile small { font-size: 0.72rem; }
+.trend-modes { display: flex; gap: 8px; margin-top: 8px; }
+.trend-modes .btn.on { background: rgba(59, 159, 224, 0.25); border-color: #3b9fe0; }
+.trend-picked { margin: 0; font-size: 0.9rem; }
+.trend-charts { display: flex; flex-direction: column; gap: 10px; }
+.trend-readout { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.95rem; font-weight: 700; }
+.trend-key { display: inline-flex; align-items: center; gap: 6px; }
+.trend-key i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.trend-svg { display: block; max-width: 100%; touch-action: manipulation; }
+.trend-svg rect { cursor: pointer; }
+.trend-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.trend-base { stroke: var(--line); stroke-width: 1; }
+.trend-cursor { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+.trend-tick { fill: var(--muted); font-size: 11px; }
+.trend-hint { margin: 0; font-size: 0.8rem; }
+.trend-details { padding-top: 12px; }
+.trend-details summary { cursor: pointer; font-weight: 700; }
+.trend-table { overflow-x: auto; }
+.trend-table td, .trend-table th { white-space: nowrap; padding: 5px 6px; }

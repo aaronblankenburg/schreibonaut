@@ -5,8 +5,9 @@ import {
   allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, type Tolerance,
 } from '../state/progress';
 import { h, starsText } from '../ui/dom';
-import { back, replace } from '../ui/router';
+import { back, go, replace } from '../ui/router';
 import { remainingText, setTimePaused } from '../ui/timelimit';
+import { trends } from './trends';
 
 /** Einfache Sperre: eine Rechenaufgabe, die Erstklässler noch nicht lösen. */
 export function parentsGate(root: HTMLElement) {
@@ -145,6 +146,7 @@ export function parents(root: HTMLElement) {
 
   root.append(h('div', { class: 'screen parents' },
     h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Zurück', onclick: back }, '←'), h('h2', {}, 'Elternbereich')),
+    h('button', { class: 'btn primary', onclick: () => go(trends) }, '📈 Lernverlauf ansehen'),
     section('Fortschritt (Baustellen zuerst)', table,
       h('p', { class: 'muted' }, 'Rot markierte Zeichen werden gerade oft gespiegelt oder falsch geschrieben. Sie kommen in der „Mission“ und im „Kniffel-Komet“ häufiger dran.')),
     section('Einstellungen',

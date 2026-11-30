@@ -11,7 +11,7 @@ Handy-App (PWA) zum Schreibenlernen für die 1. Klasse: Ziffern 0–9 und Buchst
   die Eselsbrücke und gemeinsames Nachspuren.
 - **Spiegel-Detektiv:** richtige Zeichen-Asteroiden abschießen, gespiegelte stehen lassen.
 - **Schatzkammer:** Sterne → Raketen-Stifte und Sticker.
-- **Elternbereich** (🔒, Rechenaufgabe): Statistik je Zeichen, Genauigkeit, Sprachausgabe, Zeichengruppen,
+- **Elternbereich** (🔒, Rechenaufgabe): Statistik je Zeichen, Lernverlauf (Diagramme je Tag/Woche), Genauigkeit, Sprachausgabe, Zeichengruppen,
   Lob mit eigener Stimme aufnehmen. Häufig gespiegelte Zeichen kommen automatisch öfter dran („Kniffel-Komet“).
 
 ## Entwicklung

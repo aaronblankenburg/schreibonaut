@@ -74,7 +74,7 @@ export function detective(root: HTMLElement) {
             clean = false;
             el.classList.remove('wobble'); void el.offsetWidth; el.classList.add('wobble');
             sfx.hint();
-            record(gl.char, 'mirrored');
+            record(gl.char, 'mirrored', false);
             bubble.textContent = 'Oh, der ist gespiegelt! Schau genau hin.';
             void say('Der ist gespiegelt!');
           }

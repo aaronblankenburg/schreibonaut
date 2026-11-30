@@ -14,6 +14,23 @@ export interface CharStats {
   last: number;
 }
 
+/** Tagesprotokoll für den Lernverlauf im Elternbereich. */
+export interface DayLog {
+  /** Frei geschriebene Versuche und wie sie ausgingen. */
+  tries: number;
+  ok: number;
+  mirrored: number;
+  order: number;
+  direction: number;
+  /** Übungszeit in ms. */
+  ms: number;
+  /** An diesem Tag verdiente Sterne. */
+  stars: number;
+  /** Stand am Ende des Tages: Zeichen mit 3 Sternen / Zeichen, die gerade Baustelle sind. */
+  mastered: number;
+  trouble: number;
+}
+
 export type Tolerance = 'leicht' | 'normal' | 'streng';
 
 export interface Settings {
@@ -40,6 +57,8 @@ interface Save {
   detectiveBest: number;
   /** Heute verbrauchte Übungszeit. */
   usage?: { day: string; ms: number; extra?: number };
+  /** Lernverlauf: ein Eintrag je Übungstag, Schlüssel JJJJ-MM-TT. */
+  days?: Record<string, DayLog>;
 }
 
 const KEY = 'schreibonaut.v1';
@@ -96,10 +115,26 @@ export function stats(char: string): CharStats {
 }
 export const allStats = () => data.stats;
 
+// ── Lernverlauf ──
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function snapshot() {
+  const all = Object.values(data.stats);
+  return { mastered: all.filter((s) => s.stars >= 3).length, trouble: all.filter((s) => s.trouble >= 2).length };
+}
+/** Eintrag für heute (wird bei Bedarf angelegt). */
+function day(): DayLog {
+  const days = (data.days ??= {});
+  return (days[dayKey()] ??= { tries: 0, ok: 0, mirrored: 0, order: 0, direction: 0, ms: 0, stars: 0, ...snapshot() });
+}
+export const dayLogs = (): Record<string, DayLog> => data.days ?? {};
+
 export type Outcome = 'ok' | 'mirrored' | 'upsideDown' | 'order' | 'direction' | 'unclear';
 
-/** Ergebnis eines frei geschriebenen Versuchs festhalten. */
-export function record(char: string, outcome: Outcome) {
+/**
+ * Ergebnis eines Versuchs festhalten. `written = false` für Fehler, bei denen nichts geschrieben
+ * wurde (Spiegel-Detektiv): Sie zählen fürs Zeichen, aber nicht in die Tagesquote im Lernverlauf.
+ */
+export function record(char: string, outcome: Outcome, written = true) {
   const s = { ...stats(char) };
   s.tries++;
   s.last = Date.now();
@@ -112,6 +147,15 @@ export function record(char: string, outcome: Outcome) {
   }
   s.trouble = Math.min(s.trouble, 12);
   data.stats[char] = s;
+  const d = day();
+  if (written) {
+    d.tries++;
+    if (outcome === 'ok') d.ok++;
+    else if (outcome === 'mirrored' || outcome === 'upsideDown') d.mirrored++;
+    else if (outcome === 'order') d.order++;
+    else if (outcome === 'direction') d.direction++;
+  }
+  Object.assign(d, snapshot());
   persist();
 }
 
@@ -120,10 +164,11 @@ export function awardStars(char: string, n: number) {
   s.stars = Math.max(s.stars, n);
   data.stats[char] = s;
   data.totalStars += n;
+  Object.assign(day(), snapshot()).stars += n;
   persist();
 }
 export const totalStars = () => data.totalStars;
-export function addStars(n: number) { data.totalStars += n; persist(); }
+export function addStars(n: number) { data.totalStars += n; day().stars += n; persist(); }
 
 // ── Belohnungen ──
 export interface Pen { id: string; name: string; emoji: string; cost: number }
@@ -204,6 +249,7 @@ export const usedToday = () => usage().ms;
 export function addUsage(ms: number, save: boolean) {
   const u = usage();
   data.usage = { ...u, ms: u.ms + ms };
+  if (ms > 0) day().ms += ms;
   if (save) persist();
 }
 /** Verbleibende Zeit in ms, `Infinity` ohne Begrenzung. */
