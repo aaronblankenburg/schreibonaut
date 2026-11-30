@@ -37,10 +37,10 @@ export function parents(root: HTMLElement) {
     .sort((x, y) => y.s.trouble - x.s.trouble || y.s.mirrored - x.s.mirrored);
   const table = rows.length
     ? h('table', { class: 'stats' },
-      h('thead', {}, h('tr', {}, ...['Zeichen', 'Versuche', 'Richtig', 'Gespiegelt', 'Reihenfolge', 'Richtung', 'Sterne'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ...['', 'Richtig', 'Gespiegelt', 'Strichfolge', 'Sterne'].map((t) => h('th', {}, t)))),
       h('tbody', {}, ...rows.map(({ g, s }) => h('tr', { class: s.trouble >= 2 ? 'warn' : '' },
-        h('td', { class: 'big-char' }, g.char), h('td', {}, s.tries), h('td', {}, s.ok), h('td', {}, s.mirrored),
-        h('td', {}, s.order), h('td', {}, s.direction), h('td', {}, starsText(s.stars))))))
+        h('td', { class: 'big-char' }, g.char), h('td', {}, `${s.ok} von ${s.tries}`), h('td', {}, s.mirrored),
+        h('td', {}, s.order + s.direction), h('td', { class: 'stars-cell' }, starsText(s.stars))))))
     : h('p', { class: 'muted' }, 'Noch keine Übungen.');
 
   // ── Einstellungen ──
@@ -148,7 +148,7 @@ export function parents(root: HTMLElement) {
     h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Zurück', onclick: back }, '←'), h('h2', {}, 'Elternbereich')),
     h('button', { class: 'btn primary', onclick: () => go(trends) }, '📈 Lernverlauf ansehen'),
     section('Fortschritt (Baustellen zuerst)', table,
-      h('p', { class: 'muted' }, 'Rot markierte Zeichen werden gerade oft gespiegelt oder falsch geschrieben. Sie kommen in der „Mission“ und im „Kniffel-Komet“ häufiger dran.')),
+      h('p', { class: 'muted' }, '„Strichfolge“ zählt Striche in falscher Reihenfolge oder Richtung. Rot markierte Zeichen werden gerade oft gespiegelt oder falsch geschrieben. Sie kommen in der „Mission“ und im „Kniffel-Komet“ häufiger dran.')),
     section('Einstellungen',
       h('label', { class: 'row' }, 'Genauigkeit beim Schreiben: ', tolSel),
       toggle('Sprachausgabe (Aufgaben vorlesen)', st.speech, (v) => { updateSettings({ speech: v }); if (v) void say('Hallo! Ich lese dir die Aufgaben vor.'); }),

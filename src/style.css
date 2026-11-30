@@ -147,6 +147,7 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .stats th { color: var(--muted); font-weight: 600; font-size: 0.75rem; }
 .stats tr.warn td { color: #ffb3bf; }
 .big-char { font-size: 1.3rem; font-weight: 800; }
+.stars-cell { white-space: nowrap; }
 .toggle { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
 .toggle input { width: 22px; height: 22px; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
