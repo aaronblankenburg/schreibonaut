@@ -1,14 +1,15 @@
 import { say } from '../audio/speech';
 import { sfx } from '../audio/sfx';
-import { byGroup, GLYPHS, GROUP_INFO, UNITS } from '../glyphs/glyphs';
+import { byGroup, GLYPHS, GROUP_INFO } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
-import { enabled, pickUnits, settings, stats, totalStars, troubleGlyphs } from '../state/progress';
+import { beginMission, enabled, settings, stats, totalStars, troubleGlyphs } from '../state/progress';
 import { h } from '../ui/dom';
 import { logo } from '../ui/logo';
 import { remainingText } from '../ui/timelimit';
 import { back, go } from '../ui/router';
 import { detective } from './detective';
 import { mathStation } from './math';
+import { nextStation, startMission } from './mission';
 import { wordWorkshop } from './words';
 import { parentsGate } from './parents';
 import { practice } from './practice';
@@ -18,6 +19,8 @@ import { select } from './select';
 export function home(root: HTMLElement) {
   const groups = (Object.keys(GROUP_INFO) as Group[]).filter((g) => enabled(byGroup(g)).length > 0);
   const trouble = troubleGlyphs(GLYPHS);
+  beginMission(null); // zurück auf dem Startbildschirm: keine Mission läuft mehr
+  const next = nextStation().station;
 
   const planet = (g: Group) => {
     const info = GROUP_INFO[g];
@@ -40,12 +43,8 @@ export function home(root: HTMLElement) {
     logo('home-rocket'),
     h('div', { class: 'fuel-label', hidden: settings().dailyLimit <= 0 }, settings().dailyLimit > 0 ? `⛽ ${remainingText()}` : ''),
     h('button', {
-      class: 'btn huge primary', onclick: () => {
-        sfx.whoosh();
-        const mix = pickUnits(UNITS, 3);
-        if (mix.length) go(practice(mix, back));
-      },
-    }, '🚀 Mission starten'),
+      class: 'btn huge primary mission-btn', onclick: () => { sfx.whoosh(); startMission(); },
+    }, '🚀 Mission starten', h('span', { class: 'mission-next' }, `Nächste Station: ${next.emoji} ${next.name}`)),
     trouble.length ? h('button', {
       class: 'planet trouble', style: '--c:#ff5d73',
       onclick: () => { sfx.whoosh(); go(practice(trouble.slice(0, 5), back)); },

@@ -59,6 +59,8 @@ interface Save {
   usage?: { day: string; ms: number; extra?: number };
   /** Lernverlauf: ein Eintrag je Übungstag, Schlüssel JJJJ-MM-TT. */
   days?: Record<string, DayLog>;
+  /** Mission: wie viele Stationen schon geschafft sind (bestimmt, welche als Nächstes kommt). */
+  missionStep?: number;
 }
 
 const KEY = 'schreibonaut.v1';
@@ -169,6 +171,19 @@ export function awardStars(char: string, n: number) {
 }
 export const totalStars = () => data.totalStars;
 export function addStars(n: number) { data.totalStars += n; day().stars += n; persist(); }
+
+// ── Mission: Stationen reihum ──
+let pendingMission: number | null = null;
+export const missionStep = () => data.missionStep ?? 0;
+/** Eine Mission läuft auf diesem Schritt (`null`: keine – z. B. zurück auf dem Startbildschirm). */
+export function beginMission(step: number | null) { pendingMission = step; }
+/** Station geschafft: Beim nächsten Mal kommt die nächste dran. Ohne laufende Mission passiert nichts. */
+export function completeMission() {
+  if (pendingMission === null) return;
+  data.missionStep = pendingMission + 1;
+  pendingMission = null;
+  persist();
+}
 
 // ── Belohnungen ──
 export interface Pen { id: string; name: string; emoji: string; cost: number }

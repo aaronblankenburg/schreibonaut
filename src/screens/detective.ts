@@ -4,7 +4,7 @@ import { wait } from '../engine/board';
 import { isSymmetric } from '../engine/recognize';
 import { describe, GLYPHS } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
-import { addStars, detectiveBest, pickMix, record, setDetectiveBest, totalStars } from '../state/progress';
+import { addStars, completeMission, detectiveBest, pickMix, record, setDetectiveBest, totalStars } from '../state/progress';
 import { ask, glyphSvg, h, overlay, shuffle } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 import { holdTimeLimit } from '../ui/timelimit';
@@ -98,6 +98,7 @@ export function detective(root: HTMLElement) {
     }
     if (!alive) return;
     setLeaveGuard(null);
+    completeMission();
     addStars(perfect);
     setDetectiveBest(perfect);
     starCount.textContent = `⭐ ${totalStars()}`;

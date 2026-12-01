@@ -6,7 +6,7 @@ import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
 import type { Glyph, Pt } from '../glyphs/types';
 import {
-  addStars, awardStars, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
+  addStars, awardStars, completeMission, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
 } from '../state/progress';
 import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
@@ -324,6 +324,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
       }
       // Abschluss – jetzt darf ohne Rückfrage zurückgegangen werden.
       setLeaveGuard(null);
+      completeMission();
       board.celebrate(); sfx.success();
       const newSticker = stickerCount() > before.stickers ? STICKERS[stickerCount() - 1] : null;
       const newPen = PENS.find((p) => p.cost > before.stars && p.cost <= totalStars());

@@ -9,6 +9,9 @@ Handy-App (PWA) zum Schreibenlernen für die 1. Klasse: Ziffern 0–9 und Buchst
 - **Frei schreiben:** Die App erkennt gespiegelte (und auf dem Kopf stehende) Zeichen, falsche Schreibrichtung
   und falsche Strichreihenfolge. Bei Spiegelung klappt die Schrift des Kindes animiert richtig herum, dann kommt
   die Eselsbrücke und gemeinsames Nachspuren.
+- **Mission starten:** führt reihum in fester Reihenfolge durch alle Aufgabenarten (Schreiben üben, Wörter-Werkstatt,
+  Countdown, Spiegel-Detektiv, Schreiben üben, Blitzblick, Krater-Schüttelbox, Formen-Jagd). Weiter geht es erst,
+  wenn eine Station geschafft ist.
 - **Spiegel-Detektiv:** richtige Zeichen-Asteroiden abschießen, gespiegelte stehen lassen.
 - **Schatzkammer:** Sterne → Raketen-Stifte und Sticker.
 - **Elternbereich** (🔒, Rechenaufgabe): Statistik je Zeichen, Lernverlauf (Diagramme je Tag/Woche), Genauigkeit, Sprachausgabe, Zeichengruppen,

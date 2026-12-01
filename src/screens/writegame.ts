@@ -4,7 +4,7 @@ import { Board, wait } from '../engine/board';
 import { analyze, classify, heightRatio, likelyOther, lineFit, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
-import { addStars, currentPen, record, toleranceFactor, totalStars } from '../state/progress';
+import { addStars, completeMission, currentPen, record, toleranceFactor, totalStars } from '../state/progress';
 import { ask, glyphRange, glyphSvg, h, overlay } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 import { holdTimeLimit } from '../ui/timelimit';
@@ -217,6 +217,7 @@ export function writeGame(cfg: GameConfig) {
           board.showGhost(false);
           board.fadeAllInks();
         } else {
+          record(gl.char, 'unclear');
           // Groß statt klein (oder umgekehrt) sagen wir dazu – sonst raten wir nicht, was es sein könnte.
           const other = caseMsg ? null : v.kind === 'wrong' && v.other ? v.other : likelyOther(classify(strokes, uniq([...candidates, gl])), gl, tol);
           if (caseMsg) await tell(caseMsg);
@@ -267,6 +268,7 @@ export function writeGame(cfg: GameConfig) {
         check();
       }
       setLeaveGuard(null);
+      completeMission();
       const earned = perfect + 1 + lineStars;
       addStars(earned);
       starCount.textContent = `⭐ ${totalStars()}`;

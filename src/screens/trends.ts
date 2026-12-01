@@ -6,9 +6,11 @@ import { setTimePaused } from '../ui/timelimit';
 
 // Linienfarben: gegen den dunklen Hintergrund und auf Farbfehlsichtigkeit geprüft.
 const BLUE = '#3b9fe0', RED = '#f0566c', OCHRE = '#bd8d1a';
+// Restgruppe „nicht erkannt“: neutral und gestrichelt, damit sie sich nicht nur über die Farbe unterscheidet.
+const GREY = '#9aa0b8';
 const SURFACE = '#1a1f3d';
 
-interface Series { name: string; color: string; values: (number | null)[] }
+interface Series { name: string; color: string; values: (number | null)[]; dashed?: boolean }
 interface ChartOpts { labels: string[]; series: Series[]; bars?: boolean; max: number; sel: number; onSel: (i: number) => void; alt: string }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -55,6 +57,7 @@ function chart(W: number, o: ChartOpts): SVGElement {
       svg.append(s('polyline', {
         points: pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
         fill: 'none', stroke: ser.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+        ...(ser.dashed ? { 'stroke-dasharray': '2 5' } : {}),
       }));
     }
     for (const p of pts) svg.append(s('circle', { cx: p.x, cy: p.y, r: p.i === o.sel ? 5.5 : 4, fill: ser.color, stroke: SURFACE, 'stroke-width': 2 }));
@@ -122,8 +125,9 @@ export function trends(root: HTMLElement) {
 
     const errs: [string, string, (x: Bucket) => number][] = [
       ['Gespiegelt', RED, (x) => x.mirrored], ['Reihenfolge', BLUE, (x) => x.order], ['Richtung', OCHRE, (x) => x.direction],
+      ['Nicht erkannt', GREY, (x) => x.tries - x.ok - x.mirrored - x.order - x.direction],
     ];
-    const errSeries = errs.map(([name, color, f]) => ({ name, color, values: bs.map((x) => pct(f(x), x.tries)) }));
+    const errSeries = errs.map(([name, color, f]) => ({ name, color, dashed: color === GREY, values: bs.map((x) => pct(f(x), x.tries)) }));
     const mins = bs.map((x) => (x.ms ? Math.max(1, minutes(x.ms)) : 0));
     const counts = bs.flatMap((x) => [x.mastered ?? 0, x.trouble ?? 0]);
 
@@ -131,7 +135,7 @@ export function trends(root: HTMLElement) {
       card('Richtig geschrieben (%)', 'Anteil der frei geschriebenen Versuche, die als richtig erkannt wurden. Je höher, desto besser.',
         [`${num(pct(b.ok, b.tries), ' %')} · ${b.ok} von ${b.tries} Versuchen`],
         { series: [{ name: 'Richtig', color: BLUE, values: bs.map((x) => pct(x.ok, x.tries)) }], max: 100 }),
-      card('Fehlerarten (% der Versuche)', 'Gespiegelt: seitenverkehrt oder auf dem Kopf. Reihenfolge: Striche in falscher Abfolge. Richtung: Strich falsch herum gezogen. Je niedriger, desto besser.',
+      card('Fehlerarten (% der Versuche)', 'Gespiegelt: seitenverkehrt oder auf dem Kopf. Reihenfolge: Striche in falscher Abfolge. Richtung: Strich falsch herum gezogen. Nicht erkannt: Form zu ungenau oder ein anderes Zeichen. Je niedriger, desto besser.',
         errs.map(([name, color, f]) => key(color, `${name} ${num(pct(f(b), b.tries), ' %')}`)),
         { series: errSeries, max: niceMax(Math.max(0, ...errSeries.flatMap((x) => x.values.map((v) => v ?? 0))), 20) }),
       card(`Übungszeit (Minuten je ${per})`, 'Gezählt wird nur, solange die App offen ist – der Elternbereich zählt nicht mit.',
@@ -146,10 +150,11 @@ export function trends(root: HTMLElement) {
     );
 
     tableBox.replaceChildren(h('table', { class: 'stats' },
-      h('thead', {}, h('tr', {}, ...[per, 'Versuche', 'Richtig', 'Gespiegelt', 'Reihenfolge', 'Richtung', 'Min.', 'Sterne', 'Sicher', 'Baustellen'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ...[per, 'Versuche', 'Richtig', 'Gespiegelt', 'Reihenfolge', 'Richtung', 'Nicht erkannt', 'Min.', 'Sterne', 'Sicher', 'Baustellen'].map((t) => h('th', {}, t)))),
       h('tbody', {}, ...[...bs].reverse().map((x) => h('tr', {},
         h('td', {}, x.title.replace('Woche ', '')), h('td', {}, x.tries), h('td', {}, num(pct(x.ok, x.tries), ' %')),
         h('td', {}, num(pct(x.mirrored, x.tries), ' %')), h('td', {}, num(pct(x.order, x.tries), ' %')), h('td', {}, num(pct(x.direction, x.tries), ' %')),
+        h('td', {}, num(pct(x.tries - x.ok - x.mirrored - x.order - x.direction, x.tries), ' %')),
         h('td', {}, minutes(x.ms)), h('td', {}, x.stars), h('td', {}, num(x.mastered)), h('td', {}, num(x.trouble)))))));
   }
 

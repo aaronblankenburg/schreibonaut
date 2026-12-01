@@ -1,7 +1,7 @@
 import { say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
 import { wait } from '../engine/board';
-import { addStars, totalStars } from '../state/progress';
+import { addStars, completeMission, totalStars } from '../state/progress';
 import { ask, h, overlay, pick, shuffle } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 import { holdTimeLimit } from '../ui/timelimit';
@@ -146,6 +146,7 @@ export function shapeHunt(root: HTMLElement) {
     }
     if (!alive) return;
     setLeaveGuard(null);
+    completeMission();
     const earned = perfect + 1;
     addStars(earned);
     starCount.textContent = `⭐ ${totalStars()}`;
