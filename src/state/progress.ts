@@ -45,6 +45,8 @@ export interface Settings {
   voiceName: string;
   /** Übungszeit pro Tag in Minuten (0 = unbegrenzt). */
   dailyLimit: number;
+  /** Mission: die schwächste Station gelegentlich als Zusatzrunde wiederholen. */
+  repeatWeak: boolean;
 }
 
 interface Save {
@@ -61,6 +63,9 @@ interface Save {
   days?: Record<string, DayLog>;
   /** Mission: wie viele Stationen schon geschafft sind (bestimmt, welche als Nächstes kommt). */
   missionStep?: number;
+  stations?: Record<string, number[]>;
+  lastStation?: string;
+  sinceExtra?: number;
 }
 
 const KEY = 'schreibonaut.v1';
@@ -77,7 +82,7 @@ const defaults = (): Save => ({
   stats: {},
   totalStars: 0,
   pen: 'stern',
-  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked(), dailyLimit: 0 },
+  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked(), dailyLimit: 0, repeatWeak: true },
   voices: [],
   detectiveBest: 0,
 });
@@ -173,15 +178,31 @@ export const totalStars = () => data.totalStars;
 export function addStars(n: number) { data.totalStars += n; day().stars += n; persist(); }
 
 // ── Mission: Stationen reihum ──
-let pendingMission: number | null = null;
+/** Laufende Mission: Station und ihr Schritt in der Reihenfolge (`step: null` = Zusatzrunde). */
+let pendingMission: { id: string; step: number | null } | null = null;
 export const missionStep = () => data.missionStep ?? 0;
-/** Eine Mission läuft auf diesem Schritt (`null`: keine – z. B. zurück auf dem Startbildschirm). */
-export function beginMission(step: number | null) { pendingMission = step; }
-/** Station geschafft: Beim nächsten Mal kommt die nächste dran. Ohne laufende Mission passiert nichts. */
-export function completeMission() {
-  if (pendingMission === null) return;
-  data.missionStep = pendingMission + 1;
+/** Die letzten Ergebnisse je Station (Anteil fehlerfreier Runden, 0–1), neuestes zuletzt. */
+export const stationScores = (): Record<string, number[]> => data.stations ?? {};
+export const lastStation = () => data.lastStation ?? null;
+/** Reguläre Stationen seit der letzten Zusatzrunde. */
+export const sinceExtra = () => data.sinceExtra ?? 0;
+/** Eine Mission beginnt (`null`: keine läuft – z. B. zurück auf dem Startbildschirm). */
+export function beginMission(m: { id: string; step: number | null } | null) {
+  pendingMission = m;
+  // Eine Zusatzrunde gilt schon mit dem Start als angeboten: Wird sie abgebrochen, verfällt sie.
+  if (m && m.step === null) { data.sinceExtra = 0; persist(); }
+}
+/**
+ * Station geschafft: Ergebnis merken, beim nächsten Mal kommt die nächste dran.
+ * Ohne laufende Mission (Spiel direkt über die Kachel gestartet) passiert nichts.
+ */
+export function completeMission(score: number) {
+  if (!pendingMission) return;
+  const { id, step } = pendingMission;
   pendingMission = null;
+  data.stations = { ...data.stations, [id]: [...(data.stations?.[id] ?? []), Math.max(0, Math.min(1, score))].slice(-3) };
+  data.lastStation = id;
+  if (step !== null) { data.missionStep = step + 1; data.sinceExtra = sinceExtra() + 1; }
   persist();
 }
 

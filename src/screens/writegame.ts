@@ -268,7 +268,7 @@ export function writeGame(cfg: GameConfig) {
         check();
       }
       setLeaveGuard(null);
-      completeMission();
+      completeMission(perfect / rounds.length);
       const earned = perfect + 1 + lineStars;
       addStars(earned);
       starCount.textContent = `⭐ ${totalStars()}`;

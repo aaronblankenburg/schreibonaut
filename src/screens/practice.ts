@@ -315,8 +315,10 @@ export function practice(queue: Glyph[], onExit: () => void) {
     (async () => {
       const before = { stars: totalStars(), stickers: stickerCount() };
       let earned = 0;
+      let flawless = 0;
       for (const gl of queue) {
         const stars = await runGlyph(gl);
+        if (stars === 3) flawless++;
         awardStars(gl.char, stars);
         earned += stars;
         starCount.textContent = `⭐ ${totalStars()}`;
@@ -324,7 +326,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
       }
       // Abschluss – jetzt darf ohne Rückfrage zurückgegangen werden.
       setLeaveGuard(null);
-      completeMission();
+      completeMission(flawless / queue.length);
       board.celebrate(); sfx.success();
       const newSticker = stickerCount() > before.stickers ? STICKERS[stickerCount() - 1] : null;
       const newPen = PENS.find((p) => p.cost > before.stars && p.cost <= totalStars());

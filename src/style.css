@@ -252,3 +252,9 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .trend-table td, .trend-table th { white-space: nowrap; padding: 5px 6px; }
 .mission-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .mission-next { font-size: 0.85rem; font-weight: 700; opacity: 0.8; }
+
+/* Impressum & Datenschutz */
+.legal-link { align-self: center; margin-top: 6px; background: none; border: none; color: var(--muted); font-size: 0.8rem; text-decoration: underline; padding: 10px; }
+.legal > h2 { flex: none; margin-top: 10px; }
+.legal p { margin: 0; line-height: 1.45; font-size: 0.95rem; }
+.legal a { color: var(--blue); overflow-wrap: anywhere; }

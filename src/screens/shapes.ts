@@ -146,7 +146,7 @@ export function shapeHunt(root: HTMLElement) {
     }
     if (!alive) return;
     setLeaveGuard(null);
-    completeMission();
+    completeMission(perfect / rounds.length);
     const earned = perfect + 1;
     addStars(earned);
     starCount.textContent = `⭐ ${totalStars()}`;

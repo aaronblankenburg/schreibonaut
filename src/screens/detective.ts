@@ -98,7 +98,7 @@ export function detective(root: HTMLElement) {
     }
     if (!alive) return;
     setLeaveGuard(null);
-    completeMission();
+    completeMission(perfect / targets.length);
     addStars(perfect);
     setDetectiveBest(perfect);
     starCount.textContent = `⭐ ${totalStars()}`;

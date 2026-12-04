@@ -8,6 +8,7 @@ import { logo } from '../ui/logo';
 import { remainingText } from '../ui/timelimit';
 import { back, go } from '../ui/router';
 import { detective } from './detective';
+import { legal } from './legal';
 import { mathStation } from './math';
 import { nextStation, startMission } from './mission';
 import { wordWorkshop } from './words';
@@ -58,6 +59,7 @@ export function home(root: HTMLElement) {
       game('🔢', 'Mathe-Station', mathStation),
       game('🔍', 'Spiegel-Detektiv', detective),
       game('🏆', 'Schatzkammer', rewards)),
+    h('button', { class: 'legal-link', onclick: () => go(legal) }, 'Impressum & Datenschutz'),
   ));
   if (!enabled(GLYPHS).length) void say('Im Elternbereich sind noch keine Zeichen freigeschaltet.');
 }

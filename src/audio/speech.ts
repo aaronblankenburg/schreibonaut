@@ -46,21 +46,23 @@ export async function praise(onText?: (text: string) => void): Promise<void> {
   return say(text);
 }
 
-/** Bewertung: natürliche/neuronale Stimmen zuerst, dann Google, dann offline verfügbare. */
+/** Bewertung: natürliche/neuronale Stimmen zuerst. */
 function score(v: SpeechSynthesisVoice): number {
   const n = v.name.toLowerCase();
   let s = 0;
   if (/natural|neural|premium|enhanced|erweitert|wavenet/.test(n)) s += 4;
   if (n.includes('google')) s += 2;
-  if (v.localService) s += 1;
   if (v.lang === 'de-DE') s += 1;
   return s;
 }
 
-/** Alle deutschen Stimmen des Geräts, die besten zuerst. */
+/**
+ * Deutsche Stimmen, die auf dem Gerät selbst laufen, die besten zuerst. Online-Stimmen, bei denen
+ * der Text an einen Dienst geschickt würde, bleiben aus Datenschutzgründen außen vor.
+ */
 export function germanVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  return speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('de')).sort((a, b) => score(b) - score(a));
+  return speechSynthesis.getVoices().filter((v) => v.localService && v.lang.toLowerCase().startsWith('de')).sort((a, b) => score(b) - score(a));
 }
 
 function currentVoice(): SpeechSynthesisVoice | null {
@@ -86,8 +88,10 @@ export function say(text: string, { interrupt = true } = {}): Promise<void> {
     if (interrupt) { speechSynthesis.cancel(); stopClip(); }
     const u = new SpeechSynthesisUtterance(clean(text));
     u.lang = 'de-DE';
+    // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
     const voice = currentVoice();
-    if (voice) u.voice = voice;
+    if (!voice) { resolve(); return; }
+    u.voice = voice;
     u.rate = 0.92;
     u.pitch = 1.1;
     const done = () => resolve();

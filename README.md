@@ -33,6 +33,11 @@ Jeder Push auf `main` testet, baut und veröffentlicht automatisch (`.github/wor
 Auf dem Handy den Link öffnen und „Zum Startbildschirm hinzufügen“ (Android: Menü ⋮ → App installieren,
 iPhone: Teilen → Zum Home-Bildschirm). Danach funktioniert sie auch offline.
 
+## Rechtliches
+Impressum und Datenschutzerklärung stehen in der App (`src/screens/legal.ts`), erreichbar vom Startbildschirm und aus
+dem Elternbereich. Die App nutzt keine Cookies und kein Tracking, speichert nur lokal und liest nur mit Stimmen vor,
+die auf dem Gerät laufen. Schreibonaut ist kein Angebot des Westermann-Verlags. Lizenz: MIT (siehe `LICENSE`).
+
 ## Strichfolgen
 Sachsen schreibt keine Strichfolge für die Druckschrift vor (Lehrplan Grundschule Deutsch 2019:
 Druckschrift als Erstschrift, die Schulausgangsschrift soll sich daraus ableiten lassen). Die Bewegungen

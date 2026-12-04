@@ -7,6 +7,8 @@ import {
 import { h, starsText } from '../ui/dom';
 import { back, go, replace } from '../ui/router';
 import { remainingText, setTimePaused } from '../ui/timelimit';
+import { legal } from './legal';
+import { weakStationInfo } from './mission';
 import { trends } from './trends';
 
 /** Einfache Sperre: eine Rechenaufgabe, die Erstklässler noch nicht lösen. */
@@ -84,10 +86,12 @@ export function parents(root: HTMLElement) {
   const voiceSel = h('select', {
     onchange: (e: Event) => { updateSettings({ voiceName: (e.target as HTMLSelectElement).value }); void say('Hallo! So klinge ich. Schreib mit mir!'); },
   });
+  const noVoice = h('p', { class: 'muted', hidden: true }, 'Auf diesem Gerät gibt es keine deutsche Stimme, die ohne Internet läuft – deshalb wird nichts vorgelesen. Eine Stimme lässt sich in den Geräte-Einstellungen unter „Sprachausgabe“ installieren.');
   const fillVoices = () => {
     const vs = germanVoices();
+    noVoice.hidden = vs.length > 0;
     voiceSel.replaceChildren(h('option', { value: '' }, 'Automatisch (beste)'),
-      ...vs.map((v) => h('option', { value: v.name, selected: settings().voiceName === v.name }, `${v.name}${v.localService ? '' : ' (online)'}`)));
+      ...vs.map((v) => h('option', { value: v.name, selected: settings().voiceName === v.name }, v.name)));
   };
   fillVoices();
   onVoicesChanged(fillVoices);
@@ -154,7 +158,12 @@ export function parents(root: HTMLElement) {
       toggle('Sprachausgabe (Aufgaben vorlesen)', st.speech, (v) => { updateSettings({ speech: v }); if (v) void say('Hallo! Ich lese dir die Aufgaben vor.'); }),
       h('label', { class: 'row' }, 'Stimme: ', voiceSel,
         h('button', { class: 'btn', onclick: () => void say('Hallo! So klinge ich. Schreib mit mir!') }, '▶')),
+      noVoice,
       toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
+    section('Mission',
+      toggle('Schwächere Aufgaben öfter üben', st.repeatWeak, (v) => updateSettings({ repeatWeak: v })),
+      h('p', { class: 'muted' }, '„Mission starten“ führt reihum durch alle Aufgabenarten. Ist das hier eingeschaltet, kommt die schwächste Station höchstens jede vierte Mission als Zusatzrunde dazwischen – nie zweimal hintereinander, und wird sie abgebrochen, verfällt sie.'),
+      h('p', { class: 'muted' }, weakStationInfo())),
     section('Übungszeit pro Tag',
       h('label', { class: 'row' }, 'Darf üben: ', limitSel),
       h('p', { class: 'muted' }, 'Ein Treibstoff-Balken oben zeigt deinem Kind, wie viel Zeit noch bleibt. Fünf Minuten und eine Minute vor Schluss gibt es eine Ansage. Ist die Zeit um, darf die angefangene Mission noch fertig gemacht werden; danach geht es erst am nächsten Tag weiter – oder wenn du hier Zeit dazugibst. Im Elternbereich läuft die Uhr nicht.'),
@@ -166,6 +175,7 @@ export function parents(root: HTMLElement) {
     section('Hinweise',
       h('p', {}, 'Sachsen schreibt keine Strichfolge für die Druckschrift vor. Die Abläufe folgen übereinstimmenden Schreibrichtungs-Vorlagen (Duden, lesenlernen.at, Persen). Wo diese sich unterscheiden (z. B. M, N, T), gelten beide Schreibweisen als richtig. Weicht die Fibel ab, lässt sich das in src/glyphs/glyphs.ts anpassen.'),
       h('p', {}, 'Als App installieren: im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.')),
+    h('button', { class: 'btn', onclick: () => go(legal) }, 'Impressum & Datenschutz'),
     section('Zurücksetzen', h('button', {
       class: 'btn danger', onclick: () => { if (confirm('Wirklich alle Sterne und Statistiken löschen?')) { resetAll(); replace(parents); } },
     }, 'Fortschritt löschen')),
