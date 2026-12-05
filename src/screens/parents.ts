@@ -1,4 +1,4 @@
-import { germanVoices, onVoicesChanged, playClip, say } from '../audio/speech';
+import { germanVoices, LAUTE, onVoicesChanged, playClip, say } from '../audio/speech';
 import { GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
@@ -159,6 +159,8 @@ export function parents(root: HTMLElement) {
       h('label', { class: 'row' }, 'Stimme: ', voiceSel,
         h('button', { class: 'btn', onclick: () => void say('Hallo! So klinge ich. Schreib mit mir!') }, '▶')),
       noVoice,
+      h('p', { class: 'muted' }, 'Einzelne Buchstaben werden als Laut vorgelesen („mmmm“ statt „em“). Zum Anhören antippen:'),
+      h('div', { class: 'unlock-grid' }, ...Object.keys(LAUTE).map((c) => h('button', { class: 'unlock on', 'aria-label': `Laut ${c}`, onclick: () => void say(c) }, c))),
       toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
     section('Mission',
       toggle('Schwächere Aufgaben öfter üben', st.repeatWeak, (v) => updateSettings({ repeatWeak: v })),

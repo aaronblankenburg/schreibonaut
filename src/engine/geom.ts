@@ -77,6 +77,41 @@ export function normalizer(pts: Pt[]): (p: Pt) => Pt {
 export const mirrorX = (strokes: Stroke[]): Stroke[] => strokes.map((s) => s.map((p) => ({ x: -p.x, y: p.y })));
 export const mirrorY = (strokes: Stroke[]): Stroke[] => strokes.map((s) => s.map((p) => ({ x: p.x, y: -p.y })));
 
+/**
+ * Doppelt gezogene Linien ausdünnen: Wo schon (fast) parallele Tinte liegt, zählt neue Tinte nicht
+ * noch einmal. Kinder fahren Striche oft nach oder setzen neu an – die Form bleibt dieselbe, nur
+ * läge dort sonst doppelt so viel Gewicht. Kreuzungen und Ecken bleiben erhalten, weil die Linien
+ * dort nicht parallel laufen. Punkte und kurze Striche bleiben, wie sie sind.
+ */
+export function thin(strokes: Stroke[]): Stroke[] {
+  const b = bbox(strokes.flat());
+  const size = Math.max(b.w, b.h);
+  if (!size) return strokes;
+  const rho = size * 0.08, step = rho / 3, back = rho * 2.5;
+  const kept: { p: Pt; tx: number; ty: number; stroke: number; at: number }[] = [];
+  const out: Stroke[] = [];
+  strokes.forEach((s, si) => {
+    const len = pathLength(s);
+    if (len < rho * 2) { out.push(s); return; }
+    const n = Math.max(2, Math.round(len / step) + 1);
+    const pts = resampleStroke(s, n);
+    let frag: Pt[] = [];
+    const flush = () => { if (frag.length > 1 && pathLength(frag) >= rho) out.push(frag); frag = []; };
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], c = pts[Math.min(n - 1, i + 1)];
+      const d = Math.hypot(c.x - a.x, c.y - a.y) || 1;
+      const tx = (c.x - a.x) / d, ty = (c.y - a.y) / d;
+      const at = (i * len) / (n - 1);
+      // „Schon da“ heißt: nah, etwa gleiche Richtung – und nicht bloß das Stück direkt davor.
+      const dup = kept.some((k) => (k.stroke !== si || at - k.at > back) && dist(k.p, p) < rho && Math.abs(k.tx * tx + k.ty * ty) > 0.9);
+      if (dup) flush();
+      else { frag.push(p); kept.push({ p, tx, ty, stroke: si, at }); }
+    });
+    flush();
+  });
+  return out.length ? out : strokes;
+}
+
 /** Normalisierte Punktwolke für den $P-Vergleich. */
 export function cloud(strokes: Stroke[], n = 48): Pt[] {
   const pts = resampleAll(strokes, n);

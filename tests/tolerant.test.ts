@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { L } from '../src/glyphs/build';
+import { GLYPH_MAP } from '../src/glyphs/glyphs';
+import type { Stroke } from '../src/glyphs/types';
+import { analyze } from '../src/engine/recognize';
+
+const G = (c: string) => GLYPH_MAP.get(c)!;
+const widen = (st: Stroke[], f: number) => st.map((s) => s.map((p) => ({ x: p.x * f, y: p.y })));
+const shift = (s: Stroke, dx: number, dy: number) => s.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+const recognised = (st: Stroke[], c: string) => ['ok', 'order', 'direction'].includes(analyze(st, G(c)).kind);
+
+describe('Erkennung ist nicht pingelig', () => {
+  it('schmal oder breit geschrieben ist richtig', () => {
+    for (const c of ['N', 'a', 'M', 'R', 'e', '5']) for (const f of [0.65, 0.8, 1.25]) {
+      expect(analyze(widen(G(c).strokes, f), G(c)).kind, `${c} × ${f}`).toBe('ok');
+    }
+  });
+
+  it('N in einem Zug und mit kurzer Schräge', () => {
+    expect(recognised(widen([L(3, 60, 3, 0, 27, 60, 27, 0)], 1.4), 'N')).toBe(true);
+    expect(recognised(widen([L(3, 60, 3, 0), L(6, 4, 24, 56), L(27, 60, 27, 0)], 1.4), 'N')).toBe(true);
+  });
+
+  it('a mit etwas zu langem Stock oder kleiner Lücke', () => {
+    const [belly, stick] = G('a').strokes;
+    const x = stick[0].x;
+    expect(analyze([belly, L(x, 25, x, 60)], G('a')).kind).toBe('ok');
+    expect(analyze([belly, L(x + 3, 30, x + 3, 60)], G('a')).kind).toBe('ok');
+  });
+
+  it('nachgefahrene Linien: erkannt, höchstens Abzug für die Reihenfolge', () => {
+    const n = G('N').strokes;
+    expect(recognised([L(3, 0, 3, 60), ...n.map((s) => shift(s, 2, 0))], 'N')).toBe(true);
+    expect(recognised([...n, ...n.map((s) => shift(s, 2, 1))], 'N')).toBe(true);
+    const e = G('E').strokes;
+    expect(recognised([...e, shift(e[2], 0, 2)], 'E')).toBe(true);
+    const a = G('a').strokes;
+    expect(recognised([a[0], a[1], shift([...a[1]].reverse(), 1.5, 0)], 'a')).toBe(true);
+  });
+
+  it('bleibt streng, wo es darauf ankommt: anderes Zeichen und Spiegelbild', () => {
+    expect(recognised(G('8').strokes, '0')).toBe(false);
+    expect(recognised(G('d').strokes, 'a')).toBe(false);
+    expect(recognised(G('M').strokes, 'N')).toBe(false);
+    const mirrored = G('N').strokes.map((s) => s.map((p) => ({ x: -p.x, y: p.y })));
+    expect(analyze(mirrored, G('N')).kind).toBe('mirrored');
+    expect(analyze([...mirrored, ...mirrored.map((s) => shift(s, 2, 1))], G('N')).kind).not.toBe('ok');
+  });
+});

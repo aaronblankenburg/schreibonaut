@@ -1,6 +1,6 @@
 import { byGroup } from '../glyphs/glyphs';
 import type { Glyph, Pt, Stroke } from '../glyphs/types';
-import { cloud, cloudDistance, dist, mirrorX, mirrorY, normalizer, orderedDistance, pathLength, resampleAll, resampleStroke } from './geom';
+import { bbox, cloud, cloudDistance, dist, mirrorX, mirrorY, normalizer, orderedDistance, pathLength, resampleAll, resampleStroke, thin } from './geom';
 
 export type VerdictKind = 'ok' | 'mirrored' | 'upsideDown' | 'direction' | 'order' | 'dots' | 'wrong' | 'unclear' | 'empty';
 
@@ -72,10 +72,34 @@ export function templates(gl: Glyph): Tmpl {
 
 export const isSymmetric = (gl: Glyph) => templates(gl).mirror === null;
 
+const accepted = (v: Verdict) => v.kind === 'ok' || v.kind === 'order' || v.kind === 'direction';
+
 /** Bewertet ein frei geschriebenes Zeichen. */
 export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}): Verdict {
   const tol = opts.tolerance ?? 1;
-  const strokes = user.filter((s) => s.length > 0);
+  const raw = user.filter((s) => s.length > 0);
+  const first = judge(raw, gl, tol);
+  if (first.kind !== 'unclear' && first.kind !== 'wrong') return first;
+
+  // Zweite Chance: Linien nachgefahren oder mehrfach angesetzt? Dann liegt zu viel Tinte auf einer
+  // Stelle und die Form passt nur deshalb nicht. Doppelte Tinte herausrechnen und noch einmal
+  // bewerten – aber nur, wenn die Schrift nicht ohnehin klar ein anderes Zeichen ist.
+  const cleaned = thin(raw);
+  if (cleaned === raw || cleaned.length === raw.length && cleaned.every((s, i) => s === raw[i])) return first;
+  const dots = countDots(raw);
+  const others = byGroup(gl.group).filter((c) => c !== gl && neededDots(c) <= dots && !sameShapePartner(c, gl));
+  if ((classify(raw, others, false)[0]?.d ?? 1) <= CLEAR_OTHER * tol) return first;
+  const second = judge(cleaned, gl, tol);
+  if (!accepted(second)) return first;
+  // Die Form stimmt. Richtung lässt sich aus den Bruchstücken nicht mehr sicher sagen – wenn die
+  // Bewegung abweicht, gilt das als Reihenfolge.
+  return second.kind === 'direction' ? { ...second, kind: 'order', stroke: 0 } : second;
+}
+
+/** Eine Bewertung der Striche, wie sie sind. */
+function judge(user: Stroke[], gl: Glyph, tol: number): Verdict {
+  // Bewertet wird in der Breite der Vorlage: schmal oder breit geschrieben ist nicht falsch.
+  const strokes = fitWidth(user, gl);
   const inkLen = strokes.reduce((a, s) => a + pathLength(s), 0);
   if (strokes.length === 0 || inkLen === 0) return { kind: 'empty', dOk: 1, sOk: 1, sMirror: 1, sFlip: 1 };
 
@@ -103,19 +127,19 @@ export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}):
   if (mirrored || (flipped && t.pointSymmetric)) return { kind: 'mirrored', ...base };
   if (flipped) return { kind: 'upsideDown', ...base };
   // Punkte vergessen (i, j, ä, ö, ü)? Passt der Rest zum Zeichen ohne Punkte, nur darauf hinweisen.
-  const neededDots = gl.strokes.filter((s) => s.length === 1).length;
-  if (neededDots > 0 && countDots(strokes) < neededDots) {
+  const needed = neededDots(gl);
+  if (needed > 0 && countDots(user) < needed) {
     const body = gl.strokes.filter((s) => s.length > 1);
     const userBody = strokes.filter((s) => pathLength(s) >= 7);
     if (userBody.length && cloudDistance(cloud(userBody, N), cloud(body, N)) <= SHAPE_OK * tol) return { kind: 'dots', ...base };
   }
 
   if (dOk > SHAPE_OK * tol) {
-    const other = otherGlyph(strokes, gl, tol);
+    const other = otherGlyph(user, strokes, gl, tol);
     return other ? { kind: 'wrong', other, ...base } : { kind: 'unclear', ...base };
   }
   // Passt ein anderes Zeichen deutlich besser? Dann ist es ein anderes Zeichen (z. B. 3 statt 7).
-  const other = otherGlyph(strokes, gl, tol);
+  const other = otherGlyph(user, strokes, gl, tol);
   if (other) return { kind: 'wrong', other, ...base };
 
   // 2. Reihenfolge und Richtung – jede bekannte Schreibweise (gl.alts) gilt als richtig.
@@ -123,6 +147,23 @@ export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}):
   if (results.every((r) => r !== null)) return { ...results[0]!, ...base };
   return { kind: 'ok', ...base };
 }
+
+/**
+ * Schrift waagerecht auf das Seitenverhältnis der Vorlage ziehen. Zu schmal Geschriebenes (das
+ * kommt bei Kindern oft vor) wird um bis zu 1,6 gedehnt, zu Breites nur wenig gestaucht.
+ * Sehr schmale Zeichen (I, l, 1) bleiben unverändert – dort sagt die Breite nichts aus.
+ */
+function fitWidth(user: Stroke[], gl: Glyph): Stroke[] {
+  if (!user.length) return user;
+  const u = bbox(user.flat()), t = bbox(gl.strokes.flat());
+  if (u.h <= 0 || t.h <= 0 || u.w / u.h < 0.2 || t.w / t.h < 0.2) return user;
+  const f = Math.max(0.8, Math.min(1.6, (t.w / t.h) / (u.w / u.h)));
+  return user.map((s) => s.map((p) => ({ x: p.x * f, y: p.y })));
+}
+
+const neededDots = (gl: Glyph) => gl.strokes.filter((s) => s.length === 1).length;
+/** So gut passt ein anderes Zeichen nur, wenn es wirklich geschrieben wurde. */
+const CLEAR_OTHER = 0.07;
 
 const ORDER_OK = 0.16;
 
@@ -218,7 +259,7 @@ export function sameShapePartner(a: Glyph, b: Glyph): boolean {
   if (a === b) return false;
   if (base(a.char) === base(b.char) && a.char !== b.char && (a.char === a.char.toUpperCase()) === (b.char === b.char.toUpperCase())) return true;
   if (a.char.toLowerCase() !== b.char.toLowerCase()) return false;
-  return cloudDistance(coarseTemplates(a).ok, coarseTemplates(b).ok) < 0.06;
+  return cloudDistance(coarseTemplates(a).ok, coarseTemplates(b).ok) < 0.065;
 }
 
 /** Höhe der Schrift im Verhältnis zur Vorlage (1 = gleich groß), für groß/klein bei O/o, S/s … */
@@ -245,13 +286,14 @@ export function likelyOther(ranked: Candidate[], expected: Glyph, tol = 1): Glyp
  * Anderes Zeichen derselben Gruppe (Ziffern bzw. Buchstaben), das deutlich besser passt als das
  * gesuchte. Groß/klein mit gleicher Form (O/o) zählt nicht als anderes Zeichen.
  */
-function otherGlyph(strokes: Stroke[], gl: Glyph, tol: number): Glyph | null {
-  const ranked = classify(strokes, byGroup(gl.group), false);
-  const exp = ranked.find((c) => c.glyph === gl);
-  const best = ranked.find((c) => c.glyph !== gl && !sameShapePartner(c.glyph, gl));
+function otherGlyph(raw: Stroke[], fitted: Stroke[], gl: Glyph, tol: number): Glyph | null {
+  // Zeichen mit Pünktchen (ä, ö, ü, i, j) kommen nur in Frage, wenn auch Pünktchen gesetzt wurden.
+  const dots = countDots(raw);
+  const best = classify(raw, byGroup(gl.group).filter((c) => c !== gl && neededDots(c) <= dots && !sameShapePartner(c, gl)), false)[0];
   if (!best || best.d > SHAPE_OK * tol * 1.1) return null;
-  if (exp && best.d >= exp.d * OTHER_MARGIN) return null;
-  return best.glyph;
+  // Das gesuchte Zeichen wird – wie bei der Bewertung – in der Breite der Vorlage verglichen.
+  const exp = cloudDistance(cloud(fitted, NC), coarseTemplates(gl).ok);
+  return best.d < exp * OTHER_MARGIN ? best.glyph : null;
 }
 /** Ein anderes Zeichen muss mindestens so viel besser passen (Abstand × Faktor). */
 const OTHER_MARGIN = 0.85;

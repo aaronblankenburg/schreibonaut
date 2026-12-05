@@ -75,9 +75,25 @@ export function onVoicesChanged(cb: () => void) {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', cb);
 }
 
-/** Text für die Sprachausgabe säubern (Pfeile, Emojis). */
-function clean(text: string): string {
-  return text.replace(/[←→↘↙↑↓]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
+/*
+ * Laute statt Buchstabennamen: Ein einzeln stehender Mitlaut wird so gesprochen, wie er klingt
+ * („mmmm“, nicht „em“) – so lernen es die Kinder in der Schule. Selbstlaute klingen ohnehin wie ihr
+ * Name. Die Schreibweisen sind auf Sprachausgaben abgestimmt und lassen sich hier anpassen; im
+ * Elternbereich kann man sie anhören. Verschlusslaute (b, d, g, k, p, t) lassen sich nicht halten,
+ * sie bekommen deshalb einen kurzen Nachklang.
+ */
+export const LAUTE: Record<string, string> = {
+  b: 'bö', c: 'kö', d: 'dö', f: 'ffff', g: 'gö', h: 'hhhh', j: 'jjjj', k: 'kö', l: 'llll', m: 'mmmm',
+  n: 'nnnn', p: 'pö', q: 'kw', r: 'rrrr', s: 'ssss', t: 'tö', v: 'ffff', w: 'wwww', x: 'ks', y: 'jjjj',
+  z: 'ts', ß: 'ssss',
+};
+const SINGLE_CONSONANT = /(^|[^\p{L}\p{N}])([b-df-hj-np-tv-zß])(?![\p{L}\p{N}])/giu;
+
+/** Text so, wie er gesprochen wird: ohne Pfeile und Emojis, einzelne Mitlaute als Laut. */
+export function spoken(text: string): string {
+  return text.replace(/[←→↘↙↑↓]/g, '').replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(SINGLE_CONSONANT, (_, before: string, c: string) => before + LAUTE[c.toLowerCase()])
+    .replace(/\s+/g, ' ').trim();
 }
 
 /** Spricht den Text. Gibt ein Promise zurück, das nach dem Sprechen erfüllt ist. */
@@ -86,7 +102,7 @@ export function say(text: string, { interrupt = true } = {}): Promise<void> {
   if (!settings().speech || !('speechSynthesis' in window)) return Promise.resolve();
   return new Promise((resolve) => {
     if (interrupt) { speechSynthesis.cancel(); stopClip(); }
-    const u = new SpeechSynthesisUtterance(clean(text));
+    const u = new SpeechSynthesisUtterance(spoken(text));
     u.lang = 'de-DE';
     // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
     const voice = currentVoice();
