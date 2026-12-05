@@ -1,6 +1,6 @@
 /*
- * Übungszeit pro Tag (Elternbereich). Gezählt wird, solange die App sichtbar ist – außer im
- * Elternbereich. Ein Treibstoff-Balken oben zeigt, wie viel Zeit noch bleibt; kurz vor Schluss
+ * Übungszeit pro Tag (Elternbereich). Gezählt wird nur, während eine Aufgabe läuft (Mission oder
+ * Spiel) und die App sichtbar ist – nicht in den Menüs. Ein Treibstoff-Balken oben zeigt, wie viel Zeit noch bleibt; kurz vor Schluss
  * gibt es eine Ansage, danach ist bis morgen (oder bis die Eltern freigeben) Schluss.
  */
 import { say, stopSpeaking } from '../audio/speech';
@@ -10,7 +10,7 @@ import { logo } from './logo';
 import { go, start } from './router';
 
 let paused = false;
-/** Laufende Missionen/Spiele – die dürfen fertig gemacht werden, auch wenn die Zeit um ist. */
+/** Laufende Missionen/Spiele: Nur dann läuft die Uhr – und sie dürfen fertig gemacht werden, auch wenn die Zeit um ist. */
 let holds = 0;
 let overtimeSaid = false;
 let blocker: HTMLElement | null = null;
@@ -40,7 +40,7 @@ export function startTimeLimit(home: Parameters<typeof start>[0], gate: Paramete
   let n = 0;
   setInterval(() => {
     const visible = document.visibilityState === 'visible';
-    tick(visible && !paused && remainingToday() > 0 ? 1000 : 0, ++n % 5 === 0);
+    tick(visible && !paused && holds > 0 && remainingToday() > 0 ? 1000 : 0, ++n % 5 === 0);
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') addUsage(0, true); });
 

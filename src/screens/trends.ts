@@ -138,7 +138,7 @@ export function trends(root: HTMLElement) {
       card('Fehlerarten (% der Versuche)', 'Gespiegelt: seitenverkehrt oder auf dem Kopf. Reihenfolge: Striche in falscher Abfolge. Richtung: Strich falsch herum gezogen. Nicht erkannt: Form zu ungenau oder ein anderes Zeichen. Je niedriger, desto besser.',
         errs.map(([name, color, f]) => key(color, `${name} ${num(pct(f(b), b.tries), ' %')}`)),
         { series: errSeries, max: niceMax(Math.max(0, ...errSeries.flatMap((x) => x.values.map((v) => v ?? 0))), 20) }),
-      card(`Übungszeit (Minuten je ${per})`, 'Gezählt wird nur, solange die App offen ist – der Elternbereich zählt nicht mit.',
+      card(`Übungszeit (Minuten je ${per})`, 'Gezählt wird nur die Zeit, in der Aufgaben gelöst werden – Menüs zählen nicht mit.',
         [`${mins[sel]} Min. · ${b.stars} ⭐ verdient`],
         { series: [{ name: 'Minuten', color: BLUE, values: mins }], bars: true, max: niceMax(Math.max(...mins), 10) }),
       card('Sicher und unsicher (Anzahl Zeichen)', 'Sicher: Zeichen mit 3 Sternen. Baustellen: Zeichen, die gerade oft gespiegelt oder falsch geschrieben werden.',

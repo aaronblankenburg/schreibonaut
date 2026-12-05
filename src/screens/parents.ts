@@ -166,7 +166,7 @@ export function parents(root: HTMLElement) {
       h('p', { class: 'muted' }, weakStationInfo())),
     section('Übungszeit pro Tag',
       h('label', { class: 'row' }, 'Darf üben: ', limitSel),
-      h('p', { class: 'muted' }, 'Ein Treibstoff-Balken oben zeigt deinem Kind, wie viel Zeit noch bleibt. Fünf Minuten und eine Minute vor Schluss gibt es eine Ansage. Ist die Zeit um, darf die angefangene Mission noch fertig gemacht werden; danach geht es erst am nächsten Tag weiter – oder wenn du hier Zeit dazugibst. Im Elternbereich läuft die Uhr nicht.'),
+      h('p', { class: 'muted' }, 'Ein Treibstoff-Balken oben zeigt deinem Kind, wie viel Zeit noch bleibt. Fünf Minuten und eine Minute vor Schluss gibt es eine Ansage. Ist die Zeit um, darf die angefangene Mission noch fertig gemacht werden; danach geht es erst am nächsten Tag weiter – oder wenn du hier Zeit dazugibst. Die Uhr läuft nur, während eine Aufgabe gelöst wird, nicht in den Menüs.'),
       timeInfo, timeBtns),
     section('Was war schon dran?',
       h('p', { class: 'muted' }, 'Nur grün markierte Zeichen werden geübt. Die Buchstaben stehen in der Reihenfolge der Fibel PASSWORT LUPE. Kommt in der Schule ein neuer dazu, tippe „Neu in der Schule“. Die anderen sieht dein Kind mit Schloss als „kommt bald“.'),
