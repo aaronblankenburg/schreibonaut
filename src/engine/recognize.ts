@@ -23,10 +23,11 @@ export interface RecognizeOptions { tolerance?: number }
 const N = 64;
 const SHAPE_OK = 0.12;     // $P-Abstand, bis zu dem die Form insgesamt „passt“
 const DISCRIM = 0.05;      // Punkte, die sich zwischen Original und Spiegelbild um mehr unterscheiden, zählen
+const OFF_OK = 0.06;         // mittlerer Abstand der Tinte zur Vorlage, bis zu dem sauber genug geschrieben ist
 const MIRROR_RATIO = 0.55; // gespiegelt muss in den Unterscheidungs-Punkten deutlich besser passen
 
 interface Variant { pts: Pt[]; w: number[]; usable: boolean }
-interface Tmpl { ok: Pt[]; mirror: [Variant, Variant] | null; flip: [Variant, Variant] | null; pointSymmetric: boolean }
+interface Tmpl { ok: Pt[]; mirror: [Variant, Variant] | null; flip: [Variant, Variant] | null; pointSymmetric: boolean; /** Dieselbe Vorlage dicht abgetastet – für „wie weit liegt die Tinte daneben“. */ dense: Pt[] }
 
 const cache = new Map<string, Tmpl>();
 
@@ -64,6 +65,7 @@ export function templates(gl: Glyph): Tmpl {
       mirror: discriminate(ok, mx),
       flip: discriminate(ok, my),
       pointSymmetric: cloudDistance(mx, my) < 0.03,
+      dense: resampleAll(gl.strokes, 256).map(normalizer(resampleAll(gl.strokes, N))),
     };
     cache.set(gl.char, t);
   }
@@ -147,6 +149,12 @@ function judge(user: Stroke[], gl: Glyph, tol: number): Verdict {
   // Passt ein anderes Zeichen deutlich besser? Dann ist es ein anderes Zeichen (z. B. 3 statt 7).
   const other = otherGlyph(user, strokes, gl, tol) ?? missingPart(user, u, gl, tol);
   if (other) return { kind: 'wrong', other, ...base0 };
+  // Liegt die Tinte im Mittel zu weit neben der Vorlage? Dann ist es zu zittrig geschrieben, oder
+  // die Striche stehen zu weit auseinander – auch wenn die Form im Groben noch passt.
+  if (u.reduce((a, p) => a + nn(p, t.dense), 0) / u.length > OFF_OK * tol) return { kind: 'unclear', ...base0 };
+  // Striche, die zusammengehören, müssen auch beieinander stehen: Zerfällt die Schrift in mehr
+  // getrennte Teile als die Vorlage, ist es kein fertiges Zeichen (Stock hier, Balken dort).
+  if (parts(strokes, tol) > parts(gl.strokes, 1)) return { kind: 'unclear', ...base0 };
 
   // 2. Reihenfolge und Richtung – jede bekannte Schreibweise (gl.alts) gilt als richtig.
   const results = [gl.strokes, ...(gl.alts ?? [])].map((t) => checkOrder(strokes, t, tol));
@@ -199,6 +207,23 @@ function neighbours(gl: Glyph): { glyph: Glyph; own: Variant }[] {
   }
   return list;
 }
+
+/**
+ * In wie viele getrennte Teile zerfällt die Schrift? Zwei Striche gehören zusammen, wenn sie sich
+ * bis auf GAP (Anteil der Zeichengröße) nahekommen. Pünktchen zählen nicht mit.
+ */
+function parts(strokes: Stroke[], tol: number): number {
+  const b = bbox(strokes.flat());
+  const gap = Math.max(b.w, b.h) * GAP * tol;
+  const body = strokes.filter((s) => { const e = bbox(s); return e.w >= 7 || e.h >= 7; }).map((s) => resampleStroke(s, 48));
+  const group = body.map((_, i) => i);
+  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
+  for (let i = 0; i < body.length; i++) for (let j = i + 1; j < body.length; j++) {
+    if (body[i].some((p) => nn(p, body[j]) <= gap)) group[find(i)] = find(j);
+  }
+  return new Set(body.map((_, i) => find(i))).size;
+}
+const GAP = 0.15;
 
 const neededDots = (gl: Glyph) => gl.strokes.filter((s) => s.length === 1).length;
 /** So gut passt ein anderes Zeichen nur, wenn es wirklich geschrieben wurde. */

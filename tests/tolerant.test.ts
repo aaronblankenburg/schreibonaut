@@ -38,6 +38,21 @@ describe('Erkennung ist nicht pingelig', () => {
     expect(recognised([a[0], a[1], shift([...a[1]].reverse(), 1.5, 0)], 'a')).toBe(true);
   });
 
+  it('zu zittrig oder Striche zu weit auseinander: nicht erkannt', () => {
+    // Wellenlinie mit Ausschlag von einem Fünftel der Höhe – das ist kein N mehr.
+    const shaky = G('N').strokes.map((st, k) => st.map((p, i) => ({ x: p.x + Math.sin(k + i * 0.35) * 12, y: p.y + Math.cos(k * 2 + i * 0.3) * 12 })));
+    expect(recognised(shaky, 'N')).toBe(false);
+    // Leichtes Zittern bleibt erlaubt.
+    const slight = G('N').strokes.map((st, k) => st.map((p, i) => ({ x: p.x + Math.sin(k + i * 0.35) * 1.5, y: p.y + Math.cos(k * 2 + i * 0.3) * 1.5 })));
+    expect(analyze(slight, G('N')).kind).toBe('ok');
+    // Bauch und Stock des a ein Drittel der Höhe auseinander.
+    const [belly, stick] = G('a').strokes;
+    expect(recognised([belly, shift(stick, 10, 6)], 'a')).toBe(false);
+    // Balken des E weit vom Stock weggerutscht.
+    const e = G('E').strokes;
+    expect(recognised([e[0], shift(e[1], 22, -8), shift(e[2], 20, 6), shift(e[3], 24, 10)], 'E')).toBe(false);
+  });
+
   it('bleibt streng, wo es darauf ankommt: anderes Zeichen und Spiegelbild', () => {
     expect(recognised(G('8').strokes, '0')).toBe(false);
     expect(recognised(G('d').strokes, 'a')).toBe(false);
