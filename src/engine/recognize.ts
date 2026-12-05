@@ -120,32 +120,38 @@ function judge(user: Stroke[], gl: Glyph, tol: number): Verdict {
     if (!t.mirror) sOk = ok;
     flipped = fl < ok * MIRROR_RATIO && cloudDistance(u, t.flip[1].pts) < SHAPE_OK * tol * 1.2;
   }
-  const base = { dOk, sOk, sMirror, sFlip };
+  const base0 = { dOk, sOk, sMirror, sFlip };
 
   // 1. Spiegelung hat Vorrang – das ist das Hauptziel der App.
   // Bei Z, S, N … ist „gespiegelt“ und „auf dem Kopf“ dieselbe Form – dann sagen wir „gespiegelt“.
-  if (mirrored || (flipped && t.pointSymmetric)) return { kind: 'mirrored', ...base };
-  if (flipped) return { kind: 'upsideDown', ...base };
+  if (mirrored || (flipped && t.pointSymmetric)) return { kind: 'mirrored', ...base0 };
+  if (flipped) return { kind: 'upsideDown', ...base0 };
   // Punkte vergessen (i, j, ä, ö, ü)? Passt der Rest zum Zeichen ohne Punkte, nur darauf hinweisen.
   const needed = neededDots(gl);
   if (needed > 0 && countDots(user) < needed) {
     const body = gl.strokes.filter((s) => s.length > 1);
     const userBody = strokes.filter((s) => pathLength(s) >= 7);
-    if (userBody.length && cloudDistance(cloud(userBody, N), cloud(body, N)) <= SHAPE_OK * tol) return { kind: 'dots', ...base };
+    if (userBody.length && cloudDistance(cloud(userBody, N), cloud(body, N)) <= SHAPE_OK * tol) return { kind: 'dots', ...base0 };
+  }
+
+  // Zwei Pünktchen, wo keine hingehören: Das ist ein Umlaut, nicht das gesuchte Zeichen.
+  if (needed === 0 && countDots(user) >= 2) {
+    const umlaut = byGroup(gl.group).find((c) => c !== gl && neededDots(c) === 2 && base(c.char) === gl.char);
+    return umlaut ? { kind: 'wrong', other: umlaut, ...base0 } : { kind: 'unclear', ...base0 };
   }
 
   if (dOk > SHAPE_OK * tol) {
     const other = otherGlyph(user, strokes, gl, tol);
-    return other ? { kind: 'wrong', other, ...base } : { kind: 'unclear', ...base };
+    return other ? { kind: 'wrong', other, ...base0 } : { kind: 'unclear', ...base0 };
   }
   // Passt ein anderes Zeichen deutlich besser? Dann ist es ein anderes Zeichen (z. B. 3 statt 7).
-  const other = otherGlyph(user, strokes, gl, tol);
-  if (other) return { kind: 'wrong', other, ...base };
+  const other = otherGlyph(user, strokes, gl, tol) ?? missingPart(user, u, gl, tol);
+  if (other) return { kind: 'wrong', other, ...base0 };
 
   // 2. Reihenfolge und Richtung – jede bekannte Schreibweise (gl.alts) gilt als richtig.
   const results = [gl.strokes, ...(gl.alts ?? [])].map((t) => checkOrder(strokes, t, tol));
-  if (results.every((r) => r !== null)) return { ...results[0]!, ...base };
-  return { kind: 'ok', ...base };
+  if (results.every((r) => r !== null)) return { ...results[0]!, ...base0 };
+  return { kind: 'ok', ...base0 };
 }
 
 /**
@@ -159,6 +165,39 @@ function fitWidth(user: Stroke[], gl: Glyph): Stroke[] {
   if (u.h <= 0 || t.h <= 0 || u.w / u.h < 0.2 || t.w / t.h < 0.2) return user;
   const f = Math.max(0.8, Math.min(1.6, (t.w / t.h) / (u.w / u.h)));
   return user.map((s) => s.map((p) => ({ x: p.x * f, y: p.y })));
+}
+
+/**
+ * Fehlt der Schrift ein Teil, der das gesuchte Zeichen von einem sehr ähnlichen unterscheidet?
+ * Dann ist es das ähnliche Zeichen: ein O ohne Schwänzchen ist kein Q, ein oben offenes a ist ein u.
+ */
+function missingPart(raw: Stroke[], u: Pt[], gl: Glyph, tol: number): Glyph | null {
+  const dots = countDots(raw);
+  for (const { glyph, own } of neighbours(gl)) {
+    if (neededDots(glyph) > dots) continue;
+    if (focused(own, u) > MISSING && cloudDistance(cloud(fitWidth(raw, glyph), NC), coarseTemplates(glyph).ok) <= SHAPE_OK * tol) return glyph;
+  }
+  return null;
+}
+const MISSING = 0.12; // so weit weg liegt die Schrift von den Teilen, die nur das gesuchte Zeichen hat
+const NEAR = 0.06;    // so ähnlich müssen sich zwei Vorlagen sein, damit sie als verwechselbar gelten
+
+const near = new Map<string, { glyph: Glyph; own: Variant }[]>();
+/** Sehr ähnliche Zeichen derselben Gruppe, jeweils mit den Teilen, die nur das gesuchte Zeichen hat. */
+function neighbours(gl: Glyph): { glyph: Glyph; own: Variant }[] {
+  let list = near.get(gl.char);
+  if (!list) {
+    list = [];
+    const mine = templates(gl).ok;
+    for (const c of byGroup(gl.group)) {
+      if (c === gl || sameShapePartner(c, gl) || cloudDistance(coarseTemplates(gl).ok, coarseTemplates(c).ok) > NEAR) continue;
+      const theirs = templates(c).ok;
+      const w = mine.map((p) => { const d = nn(p, theirs); return d > DISCRIM ? d : 0; });
+      if (w.reduce((x, y) => x + y, 0) / mine.length > 0.006) list.push({ glyph: c, own: { pts: mine, w, usable: true } });
+    }
+    near.set(gl.char, list);
+  }
+  return list;
 }
 
 const neededDots = (gl: Glyph) => gl.strokes.filter((s) => s.length === 1).length;

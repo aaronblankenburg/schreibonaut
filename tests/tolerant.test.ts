@@ -42,6 +42,13 @@ describe('Erkennung ist nicht pingelig', () => {
     expect(recognised(G('8').strokes, '0')).toBe(false);
     expect(recognised(G('d').strokes, 'a')).toBe(false);
     expect(recognised(G('M').strokes, 'N')).toBe(false);
+    // Verwechselbares bleibt verwechselt: O ist kein Q, ü kein ä, und ein Umlaut ist nicht der Grundbuchstabe.
+    expect(recognised(G('O').strokes, 'Q')).toBe(false);
+    expect(recognised(G('o').strokes, 'Q')).toBe(false);
+    expect(recognised(G('ü').strokes, 'ä')).toBe(false);
+    for (const [umlaut, plain] of [['Ä', 'A'], ['Ö', 'O'], ['Ü', 'U'], ['ä', 'a'], ['ö', 'o'], ['ü', 'u']]) {
+      expect(recognised(G(umlaut).strokes, plain), `${umlaut} statt ${plain}`).toBe(false);
+    }
     const mirrored = G('N').strokes.map((s) => s.map((p) => ({ x: -p.x, y: p.y })));
     expect(analyze(mirrored, G('N')).kind).toBe('mirrored');
     expect(analyze([...mirrored, ...mirrored.map((s) => shift(s, 2, 1))], G('N')).kind).not.toBe('ok');
