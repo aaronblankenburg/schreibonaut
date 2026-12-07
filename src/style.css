@@ -168,6 +168,7 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .unlock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
 .unlock { min-height: 44px; border-radius: 12px; border: 2px solid var(--line); background: transparent; color: var(--muted); font-size: 1.1rem; font-weight: 800; }
 .unlock.on { background: rgba(61, 220, 132, 0.2); border-color: var(--green); color: var(--text); }
+.unlock.current { outline: 3px solid var(--text); outline-offset: 1px; }
 .next-letter { align-self: flex-start; }
 
 /* Startseite: Spiele */

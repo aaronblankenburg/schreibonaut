@@ -1,8 +1,8 @@
-import { germanVoices, LAUTE, onVoicesChanged, playClip, say } from '../audio/speech';
-import { GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
+import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say } from '../audio/speech';
+import { ANLAUT, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
-  allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, type Tolerance,
+  allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, sounds, setSound, type Tolerance,
 } from '../state/progress';
 import { h, starsText } from '../ui/dom';
 import { back, go, replace } from '../ui/router';
@@ -108,28 +108,44 @@ export function parents(root: HTMLElement) {
   const recMsg = h('small', { class: 'muted' });
   recBtn.onclick = async () => {
     if (voices().length >= 5) { recMsg.textContent = 'Maximal 5 Aufnahmen.'; return; }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      recMsg.textContent = 'Aufnehmen geht nur, wenn die App über https geöffnet ist.'; return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const fr = new FileReader();
-        fr.onload = () => { setVoices([...voices(), String(fr.result)]); renderVoices(); recMsg.textContent = 'Gespeichert!'; recBtn.disabled = false; };
-        fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
-      };
-      recBtn.disabled = true;
-      recMsg.textContent = 'Aufnahme läuft … jetzt loben!';
-      rec.start();
-      setTimeout(() => rec.stop(), 3000);
-    } catch {
-      recMsg.textContent = 'Kein Zugriff aufs Mikrofon.';
-    }
+    recBtn.disabled = true;
+    const r = await recordClip(3000, () => { recMsg.textContent = 'Aufnahme läuft … jetzt loben!'; });
+    recBtn.disabled = false;
+    if (typeof r !== 'string') { recMsg.textContent = r.error; return; }
+    setVoices([...voices(), r]); renderVoices(); recMsg.textContent = 'Gespeichert!';
   };
+
+  // ── Laute selbst aufnehmen ──
+  let current = LAUT_BUCHSTABEN[0];
+  const soundGrid = h('div', { class: 'unlock-grid' });
+  const soundTitle = h('strong', {});
+  const soundMsg = h('small', { class: 'muted' });
+  const soundRec = h('button', { class: 'btn primary' }, '🎙 Aufnehmen');
+  const soundDel = h('button', { class: 'btn', 'aria-label': 'Aufnahme löschen' }, '🗑');
+  const soundPlay = h('button', { class: 'btn', onclick: () => void say(current) }, '▶ Anhören');
+  const renderSounds = () => {
+    const rec = sounds();
+    soundGrid.replaceChildren(...LAUT_BUCHSTABEN.map((c) => h('button', {
+      class: `unlock${c in rec ? ' on' : ''}${c === current ? ' current' : ''}`,
+      'aria-label': `Laut ${c}${c in rec ? ', aufgenommen' : ''}`,
+      onclick: () => { current = c; soundMsg.textContent = ''; renderSounds(); void say(c); },
+    }, c)));
+    soundTitle.textContent = `„${current}“ wie ${ANLAUT[current][0]}: ${current in rec ? 'eigene Aufnahme' : 'wird mit Anlautwort angesagt'}`;
+    soundDel.hidden = !(current in rec);
+  };
+  soundDel.onclick = () => { setSound(current, null); soundMsg.textContent = 'Gelöscht.'; renderSounds(); };
+  soundRec.onclick = async () => {
+    const c = current;
+    soundRec.disabled = true;
+    const r = await recordClip(1500, () => { soundMsg.textContent = 'Aufnahme läuft … jetzt nur den Laut sprechen!'; });
+    soundRec.disabled = false;
+    if (typeof r !== 'string') { soundMsg.textContent = r.error; return; }
+    if (!setSound(c, r)) { soundMsg.textContent = 'Der Speicher ist voll – die Aufnahme wurde nicht gespeichert.'; return; }
+    soundMsg.textContent = 'Gespeichert! Tippe den nächsten Buchstaben an.';
+    renderSounds();
+    void say(c);
+  };
+  renderSounds();
 
   // ── Übungszeit ──
   const timeInfo = h('p', { class: 'muted' });
@@ -159,9 +175,12 @@ export function parents(root: HTMLElement) {
       h('label', { class: 'row' }, 'Stimme: ', voiceSel,
         h('button', { class: 'btn', onclick: () => void say('Hallo! So klinge ich. Schreib mit mir!') }, '▶')),
       noVoice,
-      h('p', { class: 'muted' }, 'Einzelne Buchstaben werden als Laut vorgelesen („mmmm“ statt „em“). Zum Anhören antippen:'),
-      h('div', { class: 'unlock-grid' }, ...Object.keys(LAUTE).map((c) => h('button', { class: 'unlock on', 'aria-label': `Laut ${c}`, onclick: () => void say(c) }, c))),
       toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
+    section('Laute selbst aufnehmen (freiwillig)',
+      h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Grün heißt: aufgenommen.'),
+      soundGrid, soundTitle,
+      h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
+      soundMsg),
     section('Mission',
       toggle('Schwächere Aufgaben öfter üben', st.repeatWeak, (v) => updateSettings({ repeatWeak: v })),
       h('p', { class: 'muted' }, '„Mission starten“ führt reihum durch alle Aufgabenarten. Ist das hier eingeschaltet, kommt die schwächste Station höchstens jede vierte Mission als Zusatzrunde dazwischen – nie zweimal hintereinander, und wird sie abgebrochen, verfällt sie.'),
@@ -184,4 +203,28 @@ export function parents(root: HTMLElement) {
   ));
   setTimePaused(true);
   return () => setTimePaused(false);
+}
+
+/** Nimmt `ms` Millisekunden vom Mikrofon auf und liefert die Aufnahme als Data-URL. */
+async function recordClip(ms: number, onStart: () => void): Promise<string | { error: string }> {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    return { error: 'Aufnehmen geht nur, wenn die App über https geöffnet ist.' };
+  }
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return { error: 'Kein Zugriff aufs Mikrofon.' }; }
+  return new Promise((resolve) => {
+    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => resolve({ error: 'Die Aufnahme hat nicht geklappt.' });
+      fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
+    };
+    onStart();
+    rec.start();
+    setTimeout(() => rec.stop(), ms);
+  });
 }

@@ -37,7 +37,7 @@ export function legal(root: HTMLElement) {
       p('Lernstand (Versuche, Fehlerarten, Sterne, Übungszeit je Tag), Einstellungen und die im Elternbereich aufgenommenen Lobsätze werden im lokalen Speicher des Browsers auf dem Gerät abgelegt. Diese Daten werden nicht an mich oder an Dritte übertragen; ich kann sie nicht einsehen.'),
       p('Die Speicherung ist unbedingt erforderlich, um die ausdrücklich gewünschte Funktion bereitzustellen (§ 25 Abs. 2 Nr. 2 TDDDG); eine Einwilligung ist deshalb nicht nötig. Löschen lassen sich die Daten jederzeit im Elternbereich unter „Fortschritt löschen“ oder über die Website-Daten in den Browser-Einstellungen.')),
     section('Mikrofon',
-      p('Das Mikrofon wird nur verwendet, wenn im Elternbereich „Lob aufnehmen“ angetippt und die Nachfrage des Browsers bestätigt wird. Die Aufnahme dauert drei Sekunden, bleibt auf dem Gerät und lässt sich dort wieder löschen.')),
+      p('Das Mikrofon wird nur verwendet, wenn im Elternbereich „Lob aufnehmen“ oder bei den Lauten „Aufnehmen“ angetippt und die Nachfrage des Browsers bestätigt wird. Eine Aufnahme dauert höchstens drei Sekunden, bleibt auf dem Gerät und lässt sich dort wieder löschen.')),
     section('Vorlesen',
       p('Zum Vorlesen der Aufgaben nutzt die App ausschließlich Stimmen, die der Browser als auf dem Gerät laufend ausweist. Stimmen, bei denen der Text zur Sprachausgabe an einen Online-Dienst gesendet würde, werden nicht verwendet.')),
     section('Kontakt per E-Mail',

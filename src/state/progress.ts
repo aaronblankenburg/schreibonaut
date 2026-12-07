@@ -56,6 +56,8 @@ interface Save {
   pen: string;
   settings: Settings;
   voices: string[];
+  /** Selbst aufgenommene Laute, Schlüssel ist der kleine Buchstabe. */
+  sounds?: Record<string, string>;
   detectiveBest: number;
   /** Heute verbrauchte Übungszeit. */
   usage?: { day: string; ms: number; extra?: number };
@@ -109,8 +111,8 @@ function load(): Save {
   return defaults();
 }
 
-function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* voll / gesperrt */ }
+function persist(): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; /* voll / gesperrt */ }
 }
 
 export const settings = () => data.settings;
@@ -227,6 +229,17 @@ export const stickerCount = () => Math.min(STICKERS.length, Math.floor(data.tota
 // ── Stimme der Eltern ──
 export const voices = () => data.voices;
 export function setVoices(v: string[]) { data.voices = v; persist(); }
+export const sounds = (): Record<string, string> => data.sounds ?? {};
+/** Aufnahme für einen Laut speichern (`null` löscht sie). `false`, wenn der Speicher voll ist. */
+export function setSound(c: string, url: string | null): boolean {
+  const all = { ...sounds() };
+  if (url) all[c] = url; else delete all[c];
+  const before = data.sounds;
+  data.sounds = all;
+  if (persist()) return true;
+  data.sounds = before;
+  return false;
+}
 
 export const detectiveBest = () => data.detectiveBest;
 export function setDetectiveBest(n: number) { data.detectiveBest = Math.max(data.detectiveBest, n); persist(); }

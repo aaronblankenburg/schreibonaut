@@ -1,4 +1,5 @@
-import { settings, voices } from '../state/progress';
+import { ANLAUT } from '../glyphs/glyphs';
+import { settings, sounds, voices } from '../state/progress';
 
 /*
  * Alles, was gesprochen wird – Sprachausgabe und die aufgenommenen Lobsätze der Eltern –,
@@ -16,6 +17,10 @@ function stopClip() {
 /** Eine Aufnahme abspielen; erfüllt, wenn sie zu Ende ist (oder abgebrochen wurde). */
 export function playClip(url: string): Promise<void> {
   stopSpeaking();
+  return runClip(url);
+}
+
+function runClip(url: string): Promise<void> {
   return new Promise((resolve) => {
     const a = new Audio(url);
     clip = a;
@@ -76,37 +81,58 @@ export function onVoicesChanged(cb: () => void) {
 }
 
 /*
- * Laute statt Buchstabennamen: Ein einzeln stehender Mitlaut wird so gesprochen, wie er klingt
- * („mmmm“, nicht „em“) – so lernen es die Kinder in der Schule. Selbstlaute klingen ohnehin wie ihr
- * Name. Die Schreibweisen sind auf Sprachausgaben abgestimmt und lassen sich hier anpassen; im
- * Elternbereich kann man sie anhören. Verschlusslaute (b, d, g, k, p, t) lassen sich nicht halten,
- * sie bekommen deshalb einen kurzen Nachklang.
+ * Einzeln stehende Mitlaute: Eine Sprachausgabe kann keinen Laut ohne Vokal sprechen – aus „nnnn“
+ * macht sie „en en en“. Deshalb wird der Buchstabe mit seinem Anlautwort angesagt („N wie Nase“),
+ * so wie in der Buchstabentabelle der Schule. Haben die Eltern den Laut selbst aufgenommen, wird
+ * an der Stelle die Aufnahme abgespielt.
  */
-export const LAUTE: Record<string, string> = {
-  b: 'bö', c: 'kö', d: 'dö', f: 'ffff', g: 'gö', h: 'hhhh', j: 'jjjj', k: 'kö', l: 'llll', m: 'mmmm',
-  n: 'nnnn', p: 'pö', q: 'kw', r: 'rrrr', s: 'ssss', t: 'tö', v: 'ffff', w: 'wwww', x: 'ks', y: 'jjjj',
-  z: 'ts', ß: 'ssss',
-};
+export const LAUT_BUCHSTABEN = [...'bcdfghjklmnpqrstvwxyzß'];
 const SINGLE_CONSONANT = /(^|[^\p{L}\p{N}])([b-df-hj-np-tv-zß])(?![\p{L}\p{N}])/giu;
 
-/** Text so, wie er gesprochen wird: ohne Pfeile und Emojis, einzelne Mitlaute als Laut. */
-export function spoken(text: string): string {
-  return text.replace(/[←→↘↙↑↓]/g, '').replace(/\p{Extended_Pictographic}/gu, '')
-    .replace(SINGLE_CONSONANT, (_, before: string, c: string) => before + LAUTE[c.toLowerCase()])
-    .replace(/\s+/g, ' ').trim();
+export type Piece = string | { sound: string };
+
+/**
+ * Zerlegt den Text in Sprechtext und Aufnahmen. Pfeile und Emojis fallen weg; ein einzelner Mitlaut
+ * wird zur Aufnahme, falls `recorded` ihn kennt, sonst bekommt er sein Anlautwort dazu.
+ */
+export function pieces(text: string, recorded: (c: string) => boolean = () => false): Piece[] {
+  const clean = text.replace(/[←→↘↙↑↓]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
+  const out: Piece[] = [];
+  let buf = '', pos = 0;
+  for (const m of clean.matchAll(SINGLE_CONSONANT)) {
+    const at = m.index! + m[1].length, end = at + m[2].length;
+    const before = clean.slice(pos, at), rest = clean.slice(end);
+    // „das scharfe S“ meint das ß.
+    const c = /scharfes? $/i.test(clean.slice(0, at)) ? 'ß' : m[2].toLowerCase();
+    buf += before;
+    pos = end;
+    if (recorded(c)) {
+      if (/[\p{L}\p{N}]/u.test(buf)) out.push(buf.trim());
+      out.push({ sound: c });
+      buf = '';
+    } else {
+      const word = ANLAUT[c]?.[0];
+      buf += m[2] + (word && !/^ wie /.test(rest) ? ` wie ${word}` : '');
+    }
+  }
+  buf += clean.slice(pos);
+  if (/[\p{L}\p{N}]/u.test(buf)) out.push(buf.trim());
+  return out;
 }
 
-/** Spricht den Text. Gibt ein Promise zurück, das nach dem Sprechen erfüllt ist. */
-export function say(text: string, { interrupt = true } = {}): Promise<void> {
-  if (interrupt) stopClip();
-  if (!settings().speech || !('speechSynthesis' in window)) return Promise.resolve();
+/** Text so, wie ihn die Sprachausgabe ohne Aufnahmen spricht. */
+export const spoken = (text: string): string => pieces(text).filter((p): p is string => typeof p === 'string').join(' ');
+
+/** Zählt hoch, sobald etwas Neues gesprochen oder alles angehalten wird – beendet laufende Ansagen. */
+let turn = 0;
+
+function utter(text: string): Promise<void> {
   return new Promise((resolve) => {
-    if (interrupt) { speechSynthesis.cancel(); stopClip(); }
-    const u = new SpeechSynthesisUtterance(spoken(text));
-    u.lang = 'de-DE';
     // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
     const voice = currentVoice();
     if (!voice) { resolve(); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'de-DE';
     u.voice = voice;
     u.rate = 0.92;
     u.pitch = 1.1;
@@ -119,7 +145,21 @@ export function say(text: string, { interrupt = true } = {}): Promise<void> {
   });
 }
 
+/** Spricht den Text. Gibt ein Promise zurück, das nach dem Sprechen erfüllt ist. */
+export async function say(text: string, { interrupt = true } = {}): Promise<void> {
+  if (interrupt) stopSpeaking();
+  if (!settings().speech || !('speechSynthesis' in window)) return;
+  const mine = turn;
+  const rec = sounds();
+  for (const p of pieces(text, (c) => c in rec)) {
+    if (turn !== mine) return;
+    if (typeof p === 'string') await utter(p);
+    else await runClip(rec[p.sound]);
+  }
+}
+
 export function stopSpeaking() {
+  turn++;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   stopClip();
 }
