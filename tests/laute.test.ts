@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { audible } from '../src/audio/clips';
 import { pieces, spoken } from '../src/audio/speech';
 
 it('einzelne Mitlaute bekommen ihr Anlautwort, Wörter und Selbstlaute bleiben', () => {
@@ -19,4 +20,22 @@ it('aufgenommene Laute ersetzen den Buchstaben', () => {
   expect(pieces('Hier brauchst du ein kleines r.', has)).toEqual(['Hier brauchst du ein kleines', { sound: 'r' }]);
   expect(pieces('das scharfe S wie Straße', has)).toEqual(['das scharfe', { sound: 'ß' }, 'wie Straße']);
   expect(pieces('Ein kleines n, dann ein r.', has)).toEqual(['Ein kleines n wie Nase, dann ein', { sound: 'r' }]);
+});
+
+it('auch Selbstlaute lassen sich aufnehmen; ohne Aufnahme bleiben sie, wie sie sind', () => {
+  const has = (c: string) => c === 'a' || c === 'ä';
+  expect(pieces('Ein A mit zwei Pünktchen: das große Ä wie Äpfel.', has)).toEqual(['Ein', { sound: 'a' }, 'mit zwei Pünktchen: das große', { sound: 'ä' }, 'wie Äpfel.']);
+  expect(spoken('Schreib ein kleines e und ein O.')).toBe('Schreib ein kleines e und ein O.');
+  expect(pieces('Alle Affen angeln.', has)).toEqual(['Alle Affen angeln.']);
+});
+
+it('Stille am Anfang und Ende einer Aufnahme wird übersprungen', () => {
+  const rate = 8000, d = new Float32Array(rate * 1.5);
+  d[400] = 0.9; // Knacken beim Einschalten
+  for (let i = rate * 0.6; i < rate * 1.0; i++) d[i] = 0.3 * Math.sin(i / 3);
+  for (let i = 0; i < d.length; i++) d[i] += 0.002 * Math.sin(i * 1.7); // Rauschen
+  const r = audible(d, rate);
+  expect(r.start).toBeGreaterThan(0.5); expect(r.start).toBeLessThanOrEqual(0.6);
+  expect(r.end).toBeGreaterThanOrEqual(1.0); expect(r.end).toBeLessThan(1.15);
+  expect(audible(new Float32Array(rate), rate)).toEqual({ start: 0, end: 1 });
 });

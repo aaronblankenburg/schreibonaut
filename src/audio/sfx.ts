@@ -1,14 +1,15 @@
 import { settings } from '../state/progress';
 
 let ctx: AudioContext | null = null;
-function ac(): AudioContext | null {
-  if (!settings().sound) return null;
+/** Der eine Audio-Ausgang der App (für Töne und Aufnahmen). */
+export function audioContext(): AudioContext | null {
   try {
     ctx ??= new AudioContext();
     if (ctx.state === 'suspended') void ctx.resume();
     return ctx;
   } catch { return null; }
 }
+const ac = (): AudioContext | null => (settings().sound ? audioContext() : null);
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', vol = 0.18, slide?: number) {
   const c = ac();

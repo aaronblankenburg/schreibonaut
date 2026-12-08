@@ -130,7 +130,7 @@ export function parents(root: HTMLElement) {
       'aria-label': `Laut ${c}${c in rec ? ', aufgenommen' : ''}`,
       onclick: () => { current = c; soundMsg.textContent = ''; renderSounds(); void say(c); },
     }, c)));
-    soundTitle.textContent = `„${current}“ wie ${ANLAUT[current][0]}: ${current in rec ? 'eigene Aufnahme' : 'wird mit Anlautwort angesagt'}`;
+    soundTitle.textContent = `„${current}“ wie ${ANLAUT[current][0]}: ${current in rec ? 'eigene Aufnahme' : /[aeiouäöü]/.test(current) ? 'spricht die Stimme' : 'wird mit Anlautwort angesagt'}`;
     soundDel.hidden = !(current in rec);
   };
   soundDel.onclick = () => { setSound(current, null); soundMsg.textContent = 'Gelöscht.'; renderSounds(); };
@@ -177,7 +177,7 @@ export function parents(root: HTMLElement) {
       noVoice,
       toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
     section('Laute selbst aufnehmen (freiwillig)',
-      h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Grün heißt: aufgenommen.'),
+      h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Die Stille am Anfang wird beim Abspielen übersprungen. Grün heißt: aufgenommen.'),
       soundGrid, soundTitle,
       h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
       soundMsg),

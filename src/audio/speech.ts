@@ -1,3 +1,4 @@
+import { play, prepare } from './clips';
 import { ANLAUT } from '../glyphs/glyphs';
 import { settings, sounds, voices } from '../state/progress';
 
@@ -5,13 +6,13 @@ import { settings, sounds, voices } from '../state/progress';
  * Alles, was gesprochen wird – Sprachausgabe und die aufgenommenen Lobsätze der Eltern –,
  * läuft über dieses Modul, damit nie zwei Stimmen gleichzeitig sprechen.
  */
-let clip: HTMLAudioElement | null = null;
-let clipDone: (() => void) | null = null;
+let stopCurrent: (() => void) | null = null;
 
 /** Laufende Aufnahme anhalten. */
 function stopClip() {
-  if (clip) { clip.pause(); clip = null; }
-  if (clipDone) { const d = clipDone; clipDone = null; d(); }
+  const stop = stopCurrent;
+  stopCurrent = null;
+  stop?.();
 }
 
 /** Eine Aufnahme abspielen; erfüllt, wenn sie zu Ende ist (oder abgebrochen wurde). */
@@ -22,21 +23,11 @@ export function playClip(url: string): Promise<void> {
 
 function runClip(url: string): Promise<void> {
   return new Promise((resolve) => {
-    const a = new Audio(url);
-    clip = a;
-    let finished = false;
-    const done = () => {
-      if (finished) return;
-      finished = true;
-      if (clip === a) clip = null;
-      if (clipDone === done) clipDone = null;
+    const stop = play(url, () => {
+      if (stopCurrent === stop) stopCurrent = null;
       resolve();
-    };
-    clipDone = done;
-    a.onended = done;
-    a.onerror = done;
-    a.play().catch(done);
-    setTimeout(done, 10000); // Sicherheitsnetz
+    });
+    stopCurrent = stop;
   });
 }
 
@@ -81,13 +72,14 @@ export function onVoicesChanged(cb: () => void) {
 }
 
 /*
- * Einzeln stehende Mitlaute: Eine Sprachausgabe kann keinen Laut ohne Vokal sprechen – aus „nnnn“
- * macht sie „en en en“. Deshalb wird der Buchstabe mit seinem Anlautwort angesagt („N wie Nase“),
- * so wie in der Buchstabentabelle der Schule. Haben die Eltern den Laut selbst aufgenommen, wird
- * an der Stelle die Aufnahme abgespielt.
+ * Einzeln stehende Buchstaben: Eine Sprachausgabe kann keinen Laut ohne Vokal sprechen – aus „nnnn“
+ * macht sie „en en en“. Deshalb wird ein Mitlaut mit seinem Anlautwort angesagt („N wie Nase“),
+ * so wie in der Buchstabentabelle der Schule. Haben die Eltern den Laut selbst aufgenommen (das geht
+ * auch für Selbstlaute), wird an der Stelle die Aufnahme abgespielt.
  */
-export const LAUT_BUCHSTABEN = [...'bcdfghjklmnpqrstvwxyzß'];
-const SINGLE_CONSONANT = /(^|[^\p{L}\p{N}])([b-df-hj-np-tv-zß])(?![\p{L}\p{N}])/giu;
+export const LAUT_BUCHSTABEN = [...'abcdefghijklmnopqrstuvwxyzäöüß'];
+const SINGLE_LETTER = /(^|[^\p{L}\p{N}])([a-zäöüß])(?![\p{L}\p{N}])/giu;
+const VOWEL = /[aeiouäöü]/;
 
 export type Piece = string | { sound: string };
 
@@ -99,7 +91,7 @@ export function pieces(text: string, recorded: (c: string) => boolean = () => fa
   const clean = text.replace(/[←→↘↙↑↓]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
   const out: Piece[] = [];
   let buf = '', pos = 0;
-  for (const m of clean.matchAll(SINGLE_CONSONANT)) {
+  for (const m of clean.matchAll(SINGLE_LETTER)) {
     const at = m.index! + m[1].length, end = at + m[2].length;
     const before = clean.slice(pos, at), rest = clean.slice(end);
     // „das scharfe S“ meint das ß.
@@ -111,7 +103,8 @@ export function pieces(text: string, recorded: (c: string) => boolean = () => fa
       out.push({ sound: c });
       buf = '';
     } else {
-      const word = ANLAUT[c]?.[0];
+      // Selbstlaute spricht die Stimme richtig aus, sie brauchen kein Anlautwort.
+      const word = VOWEL.test(c) ? '' : ANLAUT[c]?.[0];
       buf += m[2] + (word && !/^ wie /.test(rest) ? ` wie ${word}` : '');
     }
   }
@@ -151,7 +144,10 @@ export async function say(text: string, { interrupt = true } = {}): Promise<void
   if (!settings().speech || !('speechSynthesis' in window)) return;
   const mine = turn;
   const rec = sounds();
-  for (const p of pieces(text, (c) => c in rec)) {
+  const all = pieces(text, (c) => c in rec);
+  // Aufnahmen schon vorbereiten, während der erste Satzteil gesprochen wird.
+  for (const p of all) if (typeof p !== 'string') void prepare(rec[p.sound]);
+  for (const p of all) {
     if (turn !== mine) return;
     if (typeof p === 'string') await utter(p);
     else await runClip(rec[p.sound]);
