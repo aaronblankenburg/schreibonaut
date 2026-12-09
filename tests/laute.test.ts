@@ -27,6 +27,7 @@ it('auch Selbstlaute lassen sich aufnehmen; ohne Aufnahme bleiben sie, wie sie s
   expect(pieces('Ein A mit zwei Pünktchen: das große Ä wie Äpfel.', has)).toEqual(['Ein', { sound: 'a' }, 'mit zwei Pünktchen: das große', { sound: 'ä' }, 'wie Äpfel.']);
   expect(spoken('Schreib ein kleines e und ein O.')).toBe('Schreib ein kleines e und ein O.');
   expect(pieces('Alle Affen angeln.', has)).toEqual(['Alle Affen angeln.']);
+  expect(pieces('Hör nochmal genau: A – mei – se', has)).toEqual(['Hör nochmal genau: A – mei – se']);
 });
 
 it('Stille am Anfang und Ende einer Aufnahme wird übersprungen', () => {

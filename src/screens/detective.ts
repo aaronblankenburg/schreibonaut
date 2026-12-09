@@ -38,10 +38,16 @@ export function detective(root: HTMLElement) {
 
   async function round(gl: Glyph, idx: number): Promise<boolean> {
     const d = describe(gl);
+    // Die richtige Schreibweise wird nicht gezeigt – sonst müsste man nur vergleichen. Das Anlautbild
+    // sagt, welches Zeichen gemeint ist (wichtig bei b/d und p/q, wo das Spiegelbild der andere
+    // Buchstabe ist). Erst nach einem Fehlgriff erscheint das Vorbild als Hilfe.
+    const announce = () => void say(`Schieß alle richtigen ab: ${d.spoken}. Gespiegelte bleiben stehen!`);
+    const example = h('span', { class: 'det-example', hidden: true }, glyphSvg(gl, { color: '#ffd23f', width: 6 }));
     task.replaceChildren(
       h('span', {}, 'Schieß alle richtigen ab:'),
-      h('span', { class: 'det-example' }, glyphSvg(gl, { color: '#ffd23f', width: 6 })));
-    void say(`Schieß alle richtigen ab: ${d.spoken}. Gespiegelte bleiben stehen!`);
+      h('button', { class: 'det-hint', 'aria-label': 'Aufgabe nochmal hören', onclick: announce }, d.emoji, h('span', { class: 'det-ear' }, '🔊')),
+      example);
+    announce();
     bubble.textContent = 'Tippe nur die richtig herum geschriebenen an!';
 
     const nOk = 3 + Math.floor(Math.random() * 2);
@@ -75,7 +81,8 @@ export function detective(root: HTMLElement) {
             el.classList.remove('wobble'); void el.offsetWidth; el.classList.add('wobble');
             sfx.hint();
             record(gl.char, 'mirrored', false);
-            bubble.textContent = 'Oh, der ist gespiegelt! Schau genau hin.';
+            example.hidden = false;
+            bubble.textContent = 'Oh, der ist gespiegelt! Schau oben nach, wie es richtig aussieht.';
             void say('Der ist gespiegelt!');
           }
         };

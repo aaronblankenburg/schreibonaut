@@ -1,4 +1,4 @@
-import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say } from '../audio/speech';
+import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
 import { ANLAUT, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
@@ -147,6 +147,11 @@ export function parents(root: HTMLElement) {
   };
   renderSounds();
 
+  // ── Diagnose ──
+  const speechLogBox = h('pre', { class: 'speech-log' });
+  const showSpeechLog = () => { speechLogBox.textContent = speechLog().join('\n') || 'Noch keine Ansagen.'; };
+  showSpeechLog();
+
   // ── Übungszeit ──
   const timeInfo = h('p', { class: 'muted' });
   const timeBtns = h('div', { class: 'home-row' },
@@ -181,6 +186,12 @@ export function parents(root: HTMLElement) {
       soundGrid, soundTitle,
       h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
       soundMsg),
+    section('Diagnose Sprachausgabe',
+      h('p', { class: 'muted' }, 'Falls die Stimme manchmal ausbleibt: Hier steht, was bei den letzten Ansagen passiert ist (nur seit dem Öffnen der App, nichts wird gespeichert oder verschickt).'),
+      speechLogBox,
+      h('div', { class: 'home-row' },
+        h('button', { class: 'btn', onclick: showSpeechLog }, 'Aktualisieren'),
+        h('button', { class: 'btn', onclick: () => { void navigator.clipboard?.writeText(speechLog().join('\n')); } }, 'Kopieren'))),
     section('Mission',
       toggle('Schwächere Aufgaben öfter üben', st.repeatWeak, (v) => updateSettings({ repeatWeak: v })),
       h('p', { class: 'muted' }, '„Mission starten“ führt reihum durch alle Aufgabenarten. Ist das hier eingeschaltet, kommt die schwächste Station höchstens jede vierte Mission als Zusatzrunde dazwischen – nie zweimal hintereinander, und wird sie abgebrochen, verfällt sie.'),

@@ -98,7 +98,9 @@ export function pieces(text: string, recorded: (c: string) => boolean = () => fa
     const c = /scharfes? $/i.test(clean.slice(0, at)) ? 'ß' : m[2].toLowerCase();
     buf += before;
     pos = end;
-    if (recorded(c)) {
+    // Eine Silbe aus einem Buchstaben („O – ma“) ist kein einzelner Buchstabe.
+    if (/– $/.test(clean.slice(0, at)) || /^ –/.test(rest)) buf += m[2];
+    else if (recorded(c)) {
       if (/[\p{L}\p{N}]/u.test(buf)) out.push(buf.trim());
       out.push({ sound: c });
       buf = '';
@@ -119,27 +121,59 @@ export const spoken = (text: string): string => pieces(text).filter((p): p is st
 /** Zählt hoch, sobald etwas Neues gesprochen oder alles angehalten wird – beendet laufende Ansagen. */
 let turn = 0;
 
+/** Protokoll der letzten Ansagen – im Elternbereich einsehbar, um Aussetzer der Stimme zu finden. */
+const log: string[] = [];
+function note(what: string) {
+  const d = new Date();
+  log.push(`${d.toTimeString().slice(0, 8)}.${String(d.getMilliseconds()).padStart(3, '0')} ${what}`);
+  if (log.length > 80) log.shift();
+}
+export const speechLog = (): string[] => log;
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 function utter(text: string): Promise<void> {
   return new Promise((resolve) => {
     // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
     const voice = currentVoice();
-    if (!voice) { resolve(); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'de-DE';
-    u.voice = voice;
-    u.rate = 0.92;
-    u.pitch = 1.1;
-    const done = () => resolve();
-    u.onend = done;
-    u.onerror = done;
-    // Sicherheitsnetz, falls onend nie kommt
-    setTimeout(done, 400 + text.length * 110);
-    speechSynthesis.speak(u);
+    if (!voice) { note(`keine Stimme: „${text}“`); resolve(); return; }
+    const mine = turn;
+    const short = text.length > 28 ? `${text.slice(0, 28)}…` : text;
+    let finished = false, started = false;
+    const done = (why: string) => {
+      if (finished) return;
+      finished = true;
+      note(`${why}: „${short}“`);
+      resolve();
+    };
+    const speak = () => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'de-DE';
+      u.voice = voice;
+      u.rate = 0.92;
+      u.pitch = 1.1;
+      u.onstart = () => { started = true; note(`spricht: „${short}“`); };
+      u.onend = () => done(started ? 'fertig' : 'fertig ohne Start');
+      u.onerror = (e) => done(`Fehler ${e.error}`);
+      // Manche Browser bleiben nach einer Unterbrechung im Pause-Zustand hängen.
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.speak(u);
+    };
+    speak();
+    // Hat die Stimme nach kurzer Zeit gar nicht angefangen, ging der Auftrag verloren: noch einmal.
+    setTimeout(() => {
+      if (finished || started || turn !== mine || speechSynthesis.speaking || speechSynthesis.pending) return;
+      note(`nicht gestartet, zweiter Versuch: „${short}“`);
+      speak();
+    }, 1500);
+    // Sicherheitsnetz, falls das Ende nie gemeldet wird
+    setTimeout(() => done('Zeit abgelaufen'), 2500 + text.length * 160);
   });
 }
 
 /** Spricht den Text. Gibt ein Promise zurück, das nach dem Sprechen erfüllt ist. */
 export async function say(text: string, { interrupt = true } = {}): Promise<void> {
+  const busy = 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending);
   if (interrupt) stopSpeaking();
   if (!settings().speech || !('speechSynthesis' in window)) return;
   const mine = turn;
@@ -147,10 +181,12 @@ export async function say(text: string, { interrupt = true } = {}): Promise<void
   const all = pieces(text, (c) => c in rec);
   // Aufnahmen schon vorbereiten, während der erste Satzteil gesprochen wird.
   for (const p of all) if (typeof p !== 'string') void prepare(rec[p.sound]);
+  // Direkt nach dem Abbrechen verschlucken manche Geräte die nächste Ansage – kurz Luft lassen.
+  if (interrupt && busy) await pause(90);
   for (const p of all) {
     if (turn !== mine) return;
     if (typeof p === 'string') await utter(p);
-    else await runClip(rec[p.sound]);
+    else { note(`Aufnahme „${p.sound}“`); await runClip(rec[p.sound]); }
   }
 }
 
