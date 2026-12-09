@@ -58,7 +58,28 @@ function score(v: SpeechSynthesisVoice): number {
  */
 export function germanVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  return speechSynthesis.getVoices().filter((v) => v.localService && v.lang.toLowerCase().startsWith('de')).sort((a, b) => score(b) - score(a));
+  const now = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.toLowerCase().replace('_', '-').startsWith('de')).sort((a, b) => score(b) - score(a));
+  // Manche Geräte (Android) melden zwischendurch gar keine Stimmen – dann gilt die zuletzt bekannte Liste.
+  if (now.length) known = now;
+  return known;
+}
+let known: SpeechSynthesisVoice[] = [];
+
+/** Stimme für die nächste Ansage; wartet kurz, falls das Gerät seine Stimmen noch nicht gemeldet hat. */
+async function voiceSoon(): Promise<SpeechSynthesisVoice | null> {
+  for (let i = 0; i < 8; i++) {
+    const v = currentVoice();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return null;
+}
+
+/** Wie viele Stimmen das Gerät gerade meldet – fürs Protokoll. */
+function voiceCounts(): string {
+  const all = speechSynthesis.getVoices();
+  const de = all.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('de'));
+  return `Stimmen insgesamt ${all.length}, deutsch ${de.length}, davon auf dem Gerät ${de.filter((v) => v.localService).length}`;
 }
 
 function currentVoice(): SpeechSynthesisVoice | null {
@@ -132,13 +153,14 @@ export const speechLog = (): string[] => log;
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function utter(text: string): Promise<void> {
+async function utter(text: string): Promise<void> {
+  const mine = turn;
+  const short = text.length > 28 ? `${text.slice(0, 28)}…` : text;
+  // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
+  const voice = await voiceSoon();
+  if (!voice) { note(`keine Stimme (${voiceCounts()}): „${short}“`); return; }
+  if (turn !== mine) return;
   return new Promise((resolve) => {
-    // Ohne lokale deutsche Stimme lieber stumm bleiben, als den Browser eine Online-Stimme wählen zu lassen.
-    const voice = currentVoice();
-    if (!voice) { note(`keine Stimme: „${text}“`); resolve(); return; }
-    const mine = turn;
-    const short = text.length > 28 ? `${text.slice(0, 28)}…` : text;
     let finished = false, started = false;
     const done = (why: string) => {
       if (finished) return;
