@@ -1,3 +1,4 @@
+import { playable, toWav } from '../audio/clips';
 import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
 import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
@@ -11,6 +12,9 @@ import { remainingText, setTimePaused } from '../ui/timelimit';
 import { legal } from './legal';
 import { weakStationInfo } from './mission';
 import { trends } from './trends';
+
+/** Meldung nach einem Import – übersteht das Neuzeichnen des Elternbereichs. */
+let importNote = '';
 
 /** Einfache Sperre: eine Rechenaufgabe, die Erstklässler noch nicht lösen. */
 export function parentsGate(root: HTMLElement) {
@@ -170,7 +174,20 @@ export function parents(root: HTMLElement) {
   const backupMsg = h('small', { class: 'muted' });
   const exportFile = async (kind: BackupKind) => {
     const name = backupFileName(kind);
-    const file = new File([JSON.stringify(exportBackup(kind))], name, { type: 'application/json' });
+    const backup = exportBackup(kind);
+    if (kind === 'einstellungen') {
+      // Ältere Aufnahmen liegen noch im Format dieses Geräts vor – für die Datei in WAV umwandeln.
+      backupMsg.textContent = 'Aufnahmen werden vorbereitet …';
+      const voices = (backup.data.voices as string[] | undefined) ?? [];
+      const sounds = (backup.data.sounds as Record<string, string> | undefined) ?? {};
+      backup.data = {
+        ...backup.data,
+        voices: await Promise.all(voices.map(async (u) => (await toWav(u)) ?? u)),
+        sounds: Object.fromEntries(await Promise.all(Object.entries(sounds).map(async ([c, u]) => [c, (await toWav(u)) ?? u] as const))),
+      };
+      backupMsg.textContent = '';
+    }
+    const file = new File([JSON.stringify(backup)], name, { type: 'application/json' });
     // Auf Handy und Tablet über den Teilen-Dialog (dort klappt ein Download oft nicht), sonst als Download.
     const touch = window.matchMedia?.('(pointer: coarse)').matches;
     if (touch && navigator.canShare?.({ files: [file] })) {
@@ -185,20 +202,35 @@ export function parents(root: HTMLElement) {
     backupMsg.textContent = `„${KIND_NAME[kind]}“ als Datei ${name} gespeichert.`;
   };
   const importFile = (kind: BackupKind) => {
-    const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+    // Das Eingabefeld muss im Dokument hängen – sonst meldet iOS die gewählte Datei nicht. Kein
+    // Dateityp-Filter: iOS graut .json-Dateien sonst teilweise aus.
+    const input = h('input', { type: 'file', style: 'position:fixed;left:-999px;opacity:0' }) as HTMLInputElement;
+    document.body.appendChild(input);
     input.onchange = async () => {
       const f = input.files?.[0];
+      input.remove();
       if (!f) return;
-      const b = parseBackup(await f.text(), kind);
+      let text: string;
+      try { text = await f.text(); } catch { backupMsg.textContent = 'Die Datei lässt sich nicht lesen.'; return; }
+      const b = parseBackup(text, kind);
       if ('error' in b) { backupMsg.textContent = b.error; return; }
       const when = b.exported ? ` vom ${new Date(b.exported).toLocaleDateString('de-DE')}` : '';
       const yes = await ask(root, { emoji: '📥', title: `„${KIND_NAME[kind]}“${when} einlesen? Der bisherige Stand auf diesem Gerät wird ersetzt.`, yes: 'Ersetzen', no: 'Abbrechen' });
       if (!yes) return;
       if (!importBackup(b)) { backupMsg.textContent = 'Der Speicher auf diesem Gerät reicht dafür nicht – es wurde nichts geändert.'; return; }
+      importNote = `„${KIND_NAME[kind]}“ eingelesen.`;
+      if (kind === 'einstellungen') {
+        const clips = [...voices(), ...Object.values(sounds())];
+        const bad = (await Promise.all(clips.map(playable))).filter((ok) => !ok).length;
+        importNote = `„${KIND_NAME[kind]}“ eingelesen: ${Object.keys(sounds()).length} Laute, ${voices().length} Lob-Aufnahmen.`
+          + (bad ? ` Achtung: ${bad} Aufnahmen lassen sich auf diesem Gerät nicht abspielen, weil sie im Format des anderen Geräts gespeichert sind. Bitte dort die App aktualisieren, neu exportieren und die neue Datei einlesen.` : '');
+      }
       replace(parents);
     };
     input.click();
   };
+  backupMsg.textContent = importNote;
+  importNote = '';
 
   // ── Diagnose ──
   const speechLogBox = h('pre', { class: 'speech-log' });
@@ -296,7 +328,8 @@ async function recordClip(ms: number, onStart: () => void): Promise<string | { e
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       const fr = new FileReader();
-      fr.onload = () => resolve(String(fr.result));
+      // Als WAV speichern: Das spielt auch ein anderes Gerät ab, auf das die Aufnahme später umzieht.
+      fr.onload = async () => { const raw = String(fr.result); resolve((await toWav(raw)) ?? raw); };
       fr.onerror = () => resolve({ error: 'Die Aufnahme hat nicht geklappt.' });
       fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
     };

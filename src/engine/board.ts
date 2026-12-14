@@ -240,8 +240,7 @@ export class Board {
     if (!ink) return;
     const last = ink.pts[ink.pts.length - 1];
     if (dist(last, p) < 0.4) return;
-    ink.pts.push(p);
-    this.emitPenParticles(p);
+    ink.pts.push(p); // bewusst ohne Funkenspur – die lenkt beim Schreiben ab
   }
   /** Letzten Strich sanft ausblenden (z. B. wenn er nicht gezählt hat). */
   fadeLastInk() { const i = this.inks[this.inks.length - 1]; if (i) i.fading = true; }
@@ -323,20 +322,6 @@ export class Board {
       this.particles.push({ x: 15, y: 30, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0, max: 70, color: '#fff', size: 0, text: ['⭐', '🌟', '✨', '💫'][k % 4] });
     }
     this.burst({ x: 15, y: 30 }, 50);
-  }
-
-  private emitPenParticles(p: Pt) {
-    const push = (color: string, size = 2, spread = 0.6) => this.particles.push({
-      x: p.x + (Math.random() - 0.5) * 2, y: p.y + (Math.random() - 0.5) * 2,
-      vx: (Math.random() - 0.5) * spread, vy: (Math.random() - 0.5) * spread, life: 0, max: 25 + Math.random() * 20, color, size,
-    });
-    switch (this.pen) {
-      case 'stern': if (Math.random() < 0.3) push('#fff3b0', 1.5); break;
-      case 'feuer': if (Math.random() < 0.7) this.particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 0.5, vy: -0.4 - Math.random() * 0.6, life: 0, max: 22, color: Math.random() < 0.5 ? '#ff7b00' : '#ffd000', size: 3 }); break;
-      case 'komet': if (Math.random() < 0.6) push('#bfe9ff', 2, 1); break;
-      case 'galaxie': if (Math.random() < 0.6) push(['#c77dff', '#7b2cbf', '#4cc9f0', '#ffffff'][Math.floor(Math.random() * 4)], 2, 1.2); break;
-      case 'regenbogen': if (Math.random() < 0.3) push(`hsl(${Math.random() * 360} 90% 70%)`, 2); break;
-    }
   }
 
   // ── Zeichnen ──
@@ -505,31 +490,29 @@ export class Board {
 
   private drawPenStroke(ink: Ink, time: number) {
     const c = this.ctx, s = this.s, pts = ink.pts;
-    const w = 3.2 * s;
+    // Schlanke Linie: wächst mit der Schrift, wird aber nie dicker als ein Filzstift.
+    const w = Math.max(2.5, Math.min(2.2 * s, 7));
     if (pts.length === 1) {
       const q = this.toPx(pts[0]);
       c.fillStyle = penColor(ink.pen, 0, time);
-      c.shadowColor = c.fillStyle; c.shadowBlur = 12;
       c.beginPath(); c.arc(q.x, q.y, w * 0.6, 0, Math.PI * 2); c.fill();
       return;
     }
     if (ink.pen === 'regenbogen' || ink.pen === 'feuer' || ink.pen === 'galaxie') {
       c.lineWidth = w;
-      c.shadowBlur = 10;
       for (let i = 1; i < pts.length; i++) {
         const col = penColor(ink.pen, i, time);
-        c.strokeStyle = col; c.shadowColor = col;
+        c.strokeStyle = col;
         const a = this.toPx(pts[i - 1]), b = this.toPx(pts[i]);
         c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
       }
       return;
     }
     const col = penColor(ink.pen, 0, time);
-    c.shadowColor = col; c.shadowBlur = ink.pen === 'laser' ? 22 : 14;
-    c.strokeStyle = col; c.lineWidth = ink.pen === 'laser' ? w * 0.7 : w;
+    c.strokeStyle = col; c.lineWidth = w;
     this.path(pts); c.stroke();
     if (ink.pen === 'komet' || ink.pen === 'laser') {
-      c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = w * 0.3;
+      c.strokeStyle = '#ffffff'; c.lineWidth = w * 0.3;
       this.path(pts); c.stroke();
     }
   }
@@ -592,7 +575,7 @@ function penColor(pen: string, i: number, time: number): string {
     case 'komet': return '#7fd8ff';
     case 'laser': return '#39ff14';
     case 'galaxie': return `hsl(${250 + 50 * Math.sin(i / 6 + time / 400)} 90% 70%)`;
-    default: return '#ffe066';
+    default: return '#ffd23f';
   }
 }
 

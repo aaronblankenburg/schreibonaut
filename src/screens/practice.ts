@@ -1,6 +1,6 @@
 import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
-import { Board, wait } from '../engine/board';
+import { Board, isPenMode, wait } from '../engine/board';
 import { analyze, lineFit, lineSpan, type Verdict } from '../engine/recognize';
 import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
@@ -164,7 +164,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
         const finish = () => {
           clearTimeout(timer);
           const strokes = board.userStrokes();
-          if (!strokes.length) { void tell('Schreib mit dem Finger auf die Linien!'); return; }
+          if (!strokes.length) { void tell(`Schreib mit dem ${isPenMode() ? 'Stift' : 'Finger'} auf die Linien!`); return; }
           board.handlers = {};
           resolve({ verdict: analyze(strokes, gl, { tolerance: toleranceFactor() }), helped, strokes });
         };
@@ -225,7 +225,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
       board.setGlyph(gl);
       let mistakes = 0;
 
-      const slips = await traceStep(gl, `Fahr ${d.spoken} mit dem Finger nach!`);
+      const slips = await traceStep(gl, `Fahr ${d.spoken} mit dem ${isPenMode() ? 'Stift' : 'Finger'} nach!`);
       if (slips >= 2) mistakes += 0.5;
       check();
       board.celebrate(); sfx.star();

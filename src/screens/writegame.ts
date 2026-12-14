@@ -1,6 +1,6 @@
 import { praise, say, stopSpeaking } from '../audio/speech';
 import { sfx, vibrate } from '../audio/sfx';
-import { Board, wait } from '../engine/board';
+import { Board, isPenMode, wait } from '../engine/board';
 import { analyze, classify, heightRatio, likelyOther, lineFit, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
@@ -118,7 +118,7 @@ export function writeGame(cfg: GameConfig) {
         let timer = 0;
         const finish = () => {
           clearTimeout(timer);
-          if (!board.userStrokes().length) { void tell('Schreib mit dem Finger auf die Linien!'); return; }
+          if (!board.userStrokes().length) { void tell(`Schreib mit dem ${isPenMode() ? 'Stift' : 'Finger'} auf die Linien!`); return; }
           board.handlers = {};
           resolve('done');
         };

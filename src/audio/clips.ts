@@ -86,3 +86,50 @@ export function play(url: string, done: () => void): () => void {
   setTimeout(end, 10000); // Sicherheitsnetz
   return () => { halt(); end(); };
 }
+
+/*
+ * Aufnahmen entstehen je nach Gerät in einem anderen Format (Android: WebM/Opus, iPad: MP4/AAC), und
+ * nicht jedes Gerät kann das Format des anderen abspielen. WAV kann jedes – deshalb werden Aufnahmen
+ * nach dem Aufnehmen und beim Exportieren umgewandelt (zugeschnitten, mono, 16 kHz).
+ */
+const WAV_RATE = 16000;
+export const isWav = (url: string) => url.startsWith('data:audio/wav');
+
+/** Mono-Signal (−1 … 1) als 16-Bit-WAV. */
+export function encodeWav(data: Float32Array, rate: number): Uint8Array {
+  const buf = new ArrayBuffer(44 + data.length * 2), v = new DataView(buf);
+  const text = (at: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(at + i, t.charCodeAt(i)); };
+  text(0, 'RIFF'); v.setUint32(4, 36 + data.length * 2, true); text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  text(36, 'data'); v.setUint32(40, data.length * 2, true);
+  for (let i = 0; i < data.length; i++) v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, data[i])) * 32767), true);
+  return new Uint8Array(buf);
+}
+
+function dataUrl(bytes: Uint8Array, type: string): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+/** Aufnahme als zugeschnittenes WAV. `null`, wenn dieses Gerät sie nicht lesen kann. */
+export async function toWav(url: string): Promise<string | null> {
+  if (isWav(url)) return url;
+  const d = await prepare(url);
+  if (!d) return null;
+  try {
+    const len = Math.max(0.05, d.range.end - d.range.start);
+    const Offline = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    const off = new Offline(1, Math.ceil(len * WAV_RATE), WAV_RATE);
+    const src = off.createBufferSource();
+    src.buffer = d.buf;
+    src.connect(off.destination);
+    src.start(0, d.range.start, len);
+    const out = await off.startRendering();
+    return dataUrl(encodeWav(out.getChannelData(0), WAV_RATE), 'audio/wav');
+  } catch { return null; }
+}
+
+/** Kann dieses Gerät die Aufnahme abspielen? */
+export const playable = async (url: string): Promise<boolean> => (await prepare(url)) !== null;

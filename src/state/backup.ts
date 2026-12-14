@@ -37,7 +37,8 @@ export const backupFileName = (kind: BackupKind, now = new Date()) =>
   `schreibonaut-${kind}-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isClip = (v: unknown) => typeof v === 'string' && v.startsWith('data:audio/');
+// Manche Geräte kennzeichnen reine Tonaufnahmen als video/webm oder video/mp4.
+const isClip = (v: unknown) => typeof v === 'string' && /^data:(audio|video)\//.test(v);
 
 /** Grundform der Felder prüfen – eine kaputte Datei soll den Speicherstand nicht zerstören. */
 const CHECK: Record<string, (v: unknown) => boolean> = {

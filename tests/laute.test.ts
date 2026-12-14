@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { audible } from '../src/audio/clips';
+import { audible, encodeWav } from '../src/audio/clips';
 import { pieces, spoken } from '../src/audio/speech';
 
 it('einzelne Mitlaute bekommen ihr Anlautwort, Wörter und Selbstlaute bleiben', () => {
@@ -39,4 +39,12 @@ it('Stille am Anfang und Ende einer Aufnahme wird übersprungen', () => {
   expect(r.start).toBeGreaterThan(0.5); expect(r.start).toBeLessThanOrEqual(0.6);
   expect(r.end).toBeGreaterThanOrEqual(1.0); expect(r.end).toBeLessThan(1.15);
   expect(audible(new Float32Array(rate), rate)).toEqual({ start: 0, end: 1 });
+});
+
+it('Aufnahmen werden als 16-Bit-WAV verpackt', () => {
+  const w = encodeWav(new Float32Array([0, 1, -1, 2]), 16000), v = new DataView(w.buffer);
+  expect(String.fromCharCode(...w.subarray(0, 4))).toBe('RIFF');
+  expect(w.length).toBe(44 + 8);
+  expect(v.getUint32(24, true)).toBe(16000);
+  expect([v.getInt16(44, true), v.getInt16(46, true), v.getInt16(48, true), v.getInt16(50, true)]).toEqual([0, 32767, -32767, 32767]);
 });
