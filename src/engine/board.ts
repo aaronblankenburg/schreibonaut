@@ -337,7 +337,7 @@ export class Board {
       if (this.template === 'trace') this.drawTraceTemplate(time);
       if (this.template === 'ghost' || this.ghostAlpha > 0) this.drawGhost();
     }
-    this.drawInks(time);
+    this.drawInks();
     this.drawDemo();
     this.drawParticles();
   }
@@ -468,7 +468,7 @@ export class Board {
     c.restore();
   }
 
-  private drawInks(time: number) {
+  private drawInks() {
     const c = this.ctx;
     this.inks = this.inks.filter((i) => i.alpha > 0.02);
     for (const ink of this.inks) {
@@ -483,38 +483,23 @@ export class Board {
         if (f.axis === 'x') c.scale(k, 1); else c.scale(1, k);
         c.translate(-ctr.x, -ctr.y);
       }
-      this.drawPenStroke(ink, time);
+      this.drawPenStroke(ink);
       c.restore();
     }
   }
 
-  private drawPenStroke(ink: Ink, time: number) {
+  private drawPenStroke(ink: Ink) {
     const c = this.ctx, s = this.s, pts = ink.pts;
     // Schlanke Linie: wächst mit der Schrift, wird aber nie dicker als ein Filzstift.
     const w = Math.max(2.5, Math.min(2.2 * s, 7));
     if (pts.length === 1) {
       const q = this.toPx(pts[0]);
-      c.fillStyle = penColor(ink.pen, 0, time);
+      c.fillStyle = INK;
       c.beginPath(); c.arc(q.x, q.y, w * 0.6, 0, Math.PI * 2); c.fill();
       return;
     }
-    if (ink.pen === 'regenbogen' || ink.pen === 'feuer' || ink.pen === 'galaxie') {
-      c.lineWidth = w;
-      for (let i = 1; i < pts.length; i++) {
-        const col = penColor(ink.pen, i, time);
-        c.strokeStyle = col;
-        const a = this.toPx(pts[i - 1]), b = this.toPx(pts[i]);
-        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      }
-      return;
-    }
-    const col = penColor(ink.pen, 0, time);
-    c.strokeStyle = col; c.lineWidth = w;
+    c.strokeStyle = INK; c.lineWidth = w;
     this.path(pts); c.stroke();
-    if (ink.pen === 'komet' || ink.pen === 'laser') {
-      c.strokeStyle = '#ffffff'; c.lineWidth = w * 0.3;
-      this.path(pts); c.stroke();
-    }
   }
 
   private drawDemo() {
@@ -568,16 +553,8 @@ export class Board {
   }
 }
 
-function penColor(pen: string, i: number, time: number): string {
-  switch (pen) {
-    case 'regenbogen': return `hsl(${(i * 7 + time / 20) % 360} 95% 65%)`;
-    case 'feuer': return `hsl(${20 + 22 * Math.sin(i / 4 + time / 150)} 100% ${55 + 10 * Math.sin(i / 3)}%)`;
-    case 'komet': return '#7fd8ff';
-    case 'laser': return '#39ff14';
-    case 'galaxie': return `hsl(${250 + 50 * Math.sin(i / 6 + time / 400)} 90% 70%)`;
-    default: return '#ffd23f';
-  }
-}
+/** Die Schrift ist immer schlicht gelb – nichts soll vom Schreiben ablenken. */
+const INK = '#ffd23f';
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

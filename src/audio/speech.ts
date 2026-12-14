@@ -1,4 +1,4 @@
-import { play, prepare } from './clips';
+import { play, prepare, setClipLogger } from './clips';
 import { ANLAUT } from '../glyphs/glyphs';
 import { settings, sounds, voices } from '../state/progress';
 
@@ -150,6 +150,7 @@ function note(what: string) {
   if (log.length > 80) log.shift();
 }
 export const speechLog = (): string[] => log;
+setClipLogger(note);
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

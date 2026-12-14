@@ -4,7 +4,7 @@ import { Board, isPenMode, wait } from '../engine/board';
 import { analyze, classify, heightRatio, likelyOther, lineFit, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
 import type { Glyph } from '../glyphs/types';
-import { addStars, completeMission, currentPen, record, settings, toleranceFactor, totalStars } from '../state/progress';
+import { addStars, completeMission, record, settings, toleranceFactor, totalStars } from '../state/progress';
 import { ask, glyphRange, glyphSvg, h, overlay } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
 import { holdTimeLimit } from '../ui/timelimit';
@@ -92,7 +92,6 @@ export function writeGame(cfg: GameConfig) {
 
     const board = new Board(stage);
     board.sizeLimit = settings().writeSize;
-    board.pen = currentPen();
 
     setLeaveGuard(async () => {
       board.inputEnabled = false;

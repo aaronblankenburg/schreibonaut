@@ -37,24 +37,75 @@ export function audible(data: Float32Array, rate: number): Range {
 interface Decoded { buf: AudioBuffer; range: Range }
 const cache = new Map<string, Promise<Decoded | null>>();
 
+/** Meldungen fürs Diagnose-Protokoll im Elternbereich. */
+let report: (what: string) => void = () => {};
+export function setClipLogger(fn: (what: string) => void) { report = fn; }
+const kind = (url: string) => url.slice(5, url.indexOf(';') > 0 ? url.indexOf(';') : 20);
+
+/** Inhalt einer Data-URL (ohne fetch – das klappt nicht in jedem Browser). */
+function bytesOf(url: string): ArrayBuffer {
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+/** decodeAudioData in beiden Schreibweisen (ältere Safari-Versionen kennen nur die mit Rückruf). */
+const decode = (c: AudioContext, bytes: ArrayBuffer) => new Promise<AudioBuffer>((res, rej) => {
+  const p = c.decodeAudioData(bytes, res, rej) as Promise<AudioBuffer> | undefined;
+  p?.then(res, rej);
+});
+
 /** Aufnahme entschlüsseln und zuschneiden (einmal je Aufnahme, danach aus dem Zwischenspeicher). */
 export function prepare(url: string): Promise<Decoded | null> {
   let p = cache.get(url);
   if (!p) {
     p = (async () => {
       const c = audioContext();
-      if (!c) return null;
+      if (!c) { report('Aufnahme: kein Audio-Ausgang'); return null; }
       try {
-        const bytes = await (await fetch(url)).arrayBuffer();
-        const buf = await c.decodeAudioData(bytes);
+        const buf = await decode(c, bytesOf(url));
         return { buf, range: audible(buf.getChannelData(0), buf.sampleRate) };
-      } catch { return null; }
+      } catch (e) {
+        report(`Aufnahme (${kind(url)}) nicht lesbar: ${(e as Error)?.message ?? e}`);
+        return null;
+      }
     })();
     cache.set(url, p);
+    // Fehlschläge nicht merken – beim nächsten Mal noch einmal versuchen.
+    void p.then((d) => { if (!d && cache.get(url) === p) cache.delete(url); });
     if (cache.size > 60) cache.delete(cache.keys().next().value!);
   }
   return p;
 }
+
+/*
+ * iPhone und iPad lassen Ton nur zu, wenn er einmal durch eine Berührung angestoßen wurde, und
+ * schalten Web-Audio im Lautlos-Modus stumm. Deshalb: bei jeder Berührung den Ausgang aufwecken,
+ * das eine Audio-Element „freischalten“ und die App als Wiedergabe-App anmelden.
+ */
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+let element: HTMLAudioElement | null = null;
+let unlocked = false;
+function unlock() {
+  const c = audioContext();
+  if (c && c.state !== 'running') void c.resume().catch(() => {});
+  if (unlocked) return;
+  unlocked = true;
+  try {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+  } catch { /* nicht überall vorhanden */ }
+  try {
+    element = new Audio(SILENCE);
+    void element.play().then(() => element?.pause()).catch(() => {});
+  } catch { element = null; }
+}
+if (typeof window !== 'undefined') {
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+}
+
+const soon = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Spielt eine Aufnahme ab. `done` wird genau einmal gerufen, wenn sie zu Ende ist; die Rückgabe
@@ -63,25 +114,29 @@ export function prepare(url: string): Promise<Decoded | null> {
 export function play(url: string, done: () => void): () => void {
   let finished = false, halt = () => {};
   const end = () => { if (!finished) { finished = true; done(); } };
-  const viaElement = () => {
-    const a = new Audio(url);
+  const viaElement = (why: string) => {
+    const a = element ?? new Audio();
+    a.src = url;
     halt = () => a.pause();
     a.onended = end;
-    a.onerror = end;
-    a.play().catch(end);
+    a.onerror = () => { report(`Aufnahme (${kind(url)}): Abspielen fehlgeschlagen`); end(); };
+    a.play().then(() => report(`Aufnahme über Audio-Element (${why})`), (e) => { report(`Aufnahme blockiert (${why}): ${(e as Error)?.name}`); end(); });
   };
   void prepare(url).then(async (d) => {
     if (finished) return;
     const c = audioContext();
-    if (c && c.state !== 'running') await c.resume().catch(() => {});
+    // resume() kann ohne Berührung ewig offen bleiben – nicht darauf warten.
+    if (c && c.state !== 'running') await Promise.race([c.resume().catch(() => {}), soon(250)]);
     if (finished) return;
-    if (!d || !c || c.state !== 'running') { viaElement(); return; }
+    if (!d) { viaElement('nicht entschlüsselt'); return; }
+    if (!c || c.state !== 'running') { viaElement(`Ausgang ${c?.state ?? 'fehlt'}`); return; }
     const src = c.createBufferSource();
     src.buffer = d.buf;
     src.connect(c.destination);
     halt = () => { try { src.stop(); } catch { /* schon zu Ende */ } };
     src.onended = end;
     src.start(0, d.range.start, d.range.end - d.range.start);
+    report(`Aufnahme läuft (${(d.range.end - d.range.start).toFixed(2)} s)`);
   });
   setTimeout(end, 10000); // Sicherheitsnetz
   return () => { halt(); end(); };
