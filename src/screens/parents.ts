@@ -1,4 +1,4 @@
-import { playable, toWav } from '../audio/clips';
+import { audioSession, playable, toWav } from '../audio/clips';
 import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
 import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
@@ -320,13 +320,21 @@ async function recordClip(ms: number, onStart: () => void): Promise<string | { e
     return { error: 'Aufnehmen geht nur, wenn die App über https geöffnet ist.' };
   }
   let stream: MediaStream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return { error: 'Kein Zugriff aufs Mikrofon.' }; }
+  audioSession('play-and-record');
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
+    audioSession('playback');
+    const name = (e as Error)?.name ?? '';
+    return { error: name === 'NotAllowedError'
+      ? 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Geräts bzw. Browsers das Mikrofon für diese Seite erlauben.'
+      : `Das Mikrofon lässt sich nicht öffnen (${name || 'unbekannter Fehler'}).` };
+  }
   return new Promise((resolve) => {
     const rec = new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => chunks.push(e.data);
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
+      audioSession('playback');
       const fr = new FileReader();
       // Als WAV speichern: Das spielt auch ein anderes Gerät ab, auf das die Aufnahme später umzieht.
       fr.onload = async () => { const raw = String(fr.result); resolve((await toWav(raw)) ?? raw); };

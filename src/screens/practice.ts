@@ -6,7 +6,7 @@ import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
 import type { Glyph, Pt } from '../glyphs/types';
 import {
-  addStars, awardStars, completeMission, record, settings, stickerCount, STICKERS, toleranceFactor, totalStars,
+  addStars, awardStars, completeMission, currentPen, PENS, record, settings, stickerCount, STICKERS, toleranceFactor, totalStars,
 } from '../state/progress';
 import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
@@ -53,6 +53,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
 
     const board = new Board(stage);
     board.sizeLimit = settings().writeSize;
+    board.pen = currentPen();
 
     let lastSpoken = '';
     let lastSpokenAt = 0;
@@ -332,14 +333,16 @@ export function practice(queue: Glyph[], onExit: () => void) {
       completeMission(flawless / queue.length);
       board.celebrate(); sfx.success();
       const newSticker = stickerCount() > before.stickers ? STICKERS[stickerCount() - 1] : null;
+      const newPen = PENS.find((p) => p.cost > before.stars && p.cost <= totalStars());
       const content = h('div', { class: 'finish' },
         h('div', { class: 'finish-rocket' }, '🚀'),
         h('h2', {}, 'Mission geschafft!'),
         h('div', { class: 'finish-stars' }, `+${earned + lineStars} ⭐`),
         lineStars ? h('p', {}, `davon ${lineStars} Linien-${lineStars === 1 ? 'Stern' : 'Sterne'} 📏`) : null,
         newSticker ? h('p', {}, 'Neuer Sticker: ', h('span', { class: 'big-emoji' }, newSticker)) : null,
+        newPen ? h('p', {}, `Neuer Stift freigeschaltet: ${newPen.emoji} ${newPen.name}`) : null,
       );
-      void say(`Mission geschafft! Du hast ${earned + lineStars} Sterne gesammelt.${newSticker ? ' Und einen neuen Sticker!' : ''}`);
+      void say(`Mission geschafft! Du hast ${earned + lineStars} Sterne gesammelt.${newSticker ? ' Und einen neuen Sticker!' : ''}${newPen ? ` Und einen neuen Stift: ${newPen.name}!` : ''}`);
       await overlay(root, content);
       if (alive) onExit();
     })().catch((e) => { if (!(e instanceof Exit)) console.error(e); });

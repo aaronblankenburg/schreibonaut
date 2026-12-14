@@ -84,6 +84,17 @@ export function prepare(url: string): Promise<Decoded | null> {
  * schalten Web-Audio im Lautlos-Modus stumm. Deshalb: bei jeder Berührung den Ausgang aufwecken,
  * das eine Audio-Element „freischalten“ und die App als Wiedergabe-App anmelden.
  */
+/**
+ * Anmeldung beim System (nur iPhone/iPad): „playback“ spielt auch im Lautlos-Modus, sperrt aber das
+ * Mikrofon – zum Aufnehmen muss deshalb kurz auf „play-and-record“ umgeschaltet werden.
+ */
+export function audioSession(type: 'playback' | 'play-and-record') {
+  try {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = type;
+  } catch { /* nicht überall vorhanden */ }
+}
+
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 let element: HTMLAudioElement | null = null;
 let unlocked = false;
@@ -92,10 +103,7 @@ function unlock() {
   if (c && c.state !== 'running') void c.resume().catch(() => {});
   if (unlocked) return;
   unlocked = true;
-  try {
-    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-    if (session) session.type = 'playback';
-  } catch { /* nicht überall vorhanden */ }
+  audioSession('playback');
   try {
     element = new Audio(SILENCE);
     void element.play().then(() => element?.pause()).catch(() => {});
