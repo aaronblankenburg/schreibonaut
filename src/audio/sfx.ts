@@ -9,6 +9,12 @@ export function audioContext(): AudioContext | null {
     return ctx;
   } catch { return null; }
 }
+/** Ausgang verwerfen; der nächste Zugriff legt einen neuen an (nötig nach Mikrofon-Aufnahmen auf dem iPad). */
+export function resetAudioContext() {
+  const old = ctx;
+  ctx = null;
+  try { void old?.close(); } catch { /* egal */ }
+}
 const ac = (): AudioContext | null => (settings().sound ? audioContext() : null);
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', vol = 0.18, slide?: number) {

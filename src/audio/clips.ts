@@ -1,4 +1,4 @@
-import { audioContext } from './sfx';
+import { audioContext, resetAudioContext } from './sfx';
 
 /*
  * Aufnahmen der Eltern (Lob, Laute) abspielen. Beim Aufnehmen vergeht immer ein unterschiedlich
@@ -37,9 +37,15 @@ export function audible(data: Float32Array, rate: number): Range {
 interface Decoded { buf: AudioBuffer; range: Range }
 const cache = new Map<string, Promise<Decoded | null>>();
 
-/** Meldungen fürs Diagnose-Protokoll im Elternbereich. */
-let report: (what: string) => void = () => {};
-export function setClipLogger(fn: (what: string) => void) { report = fn; }
+/** Meldungen fürs Diagnose-Protokoll im Elternbereich; die letzte lässt sich dort direkt anzeigen. */
+let logger: (what: string) => void = () => {};
+let last = '';
+const watchers = new Set<(what: string) => void>();
+function report(what: string) { last = what; logger(what); for (const w of watchers) w(what); }
+export function setClipLogger(fn: (what: string) => void) { logger = fn; }
+/** Über jede Meldung zu Aufnahme und Wiedergabe informiert werden; die Rückgabe meldet wieder ab. */
+export function watchClips(fn: (what: string) => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; }
+export const lastClipNote = () => last;
 const kind = (url: string) => url.slice(5, url.indexOf(';') > 0 ? url.indexOf(';') : 20);
 
 /** Inhalt einer Data-URL (ohne fetch – das klappt nicht in jedem Browser). */
@@ -95,7 +101,6 @@ export function audioSession(type: 'playback' | 'play-and-record') {
   } catch { /* nicht überall vorhanden */ }
 }
 
-const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 let element: HTMLAudioElement | null = null;
 let unlocked = false;
 function unlock() {
@@ -105,12 +110,15 @@ function unlock() {
   unlocked = true;
   audioSession('playback');
   try {
-    element = new Audio(SILENCE);
-    void element.play().then(() => element?.pause()).catch(() => {});
-  } catch { element = null; }
+    // Ein kurzes, stilles Stück einmal in der Berührung abspielen – danach darf dieses Element
+    // auch ohne Berührung spielen (mitten in einer Ansage).
+    const a = new Audio(dataUrl(encodeWav(new Float32Array(800), WAV_RATE), 'audio/wav'));
+    element = a;
+    a.play().then(() => report('Audio-Element freigeschaltet'), (e) => { report(`Audio-Element nicht freigeschaltet: ${(e as Error)?.name}`); unlocked = false; });
+  } catch { element = null; unlocked = false; }
 }
 if (typeof window !== 'undefined') {
-  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
 }
 
 const soon = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -118,35 +126,51 @@ const soon = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /**
  * Spielt eine Aufnahme ab. `done` wird genau einmal gerufen, wenn sie zu Ende ist; die Rückgabe
  * hält sie vorzeitig an.
+ *
+ * Zwei Wege: das Audio-Element (spielt auf iPhone/iPad auch im Lautlos-Modus und nach einer
+ * Mikrofon-Aufnahme zuverlässig) und Web-Audio (kann Stille am Anfang überspringen). Fertig
+ * zugeschnittene WAV-Aufnahmen nehmen zuerst das Element, ältere Aufnahmen zuerst Web-Audio; klappt
+ * der eine Weg nicht, kommt der andere dran.
  */
 export function play(url: string, done: () => void): () => void {
   let finished = false, halt = () => {};
   const end = () => { if (!finished) { finished = true; done(); } };
-  const viaElement = (why: string) => {
+
+  const viaElement = (otherwise: (() => void) | null) => {
     const a = element ?? new Audio();
+    const fail = (why: string) => {
+      report(`Audio-Element: ${why}`);
+      a.onended = a.onerror = null;
+      if (otherwise) otherwise(); else end();
+    };
+    a.onended = () => { report('Aufnahme gespielt (Audio-Element)'); end(); };
+    a.onerror = () => fail(`Fehler ${a.error?.code ?? ''}`);
+    halt = () => { a.onended = a.onerror = null; a.pause(); };
     a.src = url;
-    halt = () => a.pause();
-    a.onended = end;
-    a.onerror = () => { report(`Aufnahme (${kind(url)}): Abspielen fehlgeschlagen`); end(); };
-    a.play().then(() => report(`Aufnahme über Audio-Element (${why})`), (e) => { report(`Aufnahme blockiert (${why}): ${(e as Error)?.name}`); end(); });
+    a.play().catch((e) => { if (!finished) fail(`blockiert (${(e as Error)?.name})`); });
   };
-  void prepare(url).then(async (d) => {
-    if (finished) return;
-    const c = audioContext();
-    // resume() kann ohne Berührung ewig offen bleiben – nicht darauf warten.
-    if (c && c.state !== 'running') await Promise.race([c.resume().catch(() => {}), soon(250)]);
-    if (finished) return;
-    if (!d) { viaElement('nicht entschlüsselt'); return; }
-    if (!c || c.state !== 'running') { viaElement(`Ausgang ${c?.state ?? 'fehlt'}`); return; }
-    const src = c.createBufferSource();
-    src.buffer = d.buf;
-    src.connect(c.destination);
-    halt = () => { try { src.stop(); } catch { /* schon zu Ende */ } };
-    src.onended = end;
-    src.start(0, d.range.start, d.range.end - d.range.start);
-    report(`Aufnahme läuft (${(d.range.end - d.range.start).toFixed(2)} s)`);
-  });
-  setTimeout(end, 10000); // Sicherheitsnetz
+
+  const viaWebAudio = (otherwise: (() => void) | null) => {
+    const fail = (why: string) => { report(`Web-Audio: ${why}`); if (otherwise) otherwise(); else end(); };
+    void prepare(url).then(async (d) => {
+      if (finished) return;
+      if (!d) { fail('nicht entschlüsselt'); return; }
+      const c = audioContext();
+      // resume() kann ohne Berührung ewig offen bleiben – nicht darauf warten.
+      if (c && c.state !== 'running') await Promise.race([c.resume().catch(() => {}), soon(250)]);
+      if (finished) return;
+      if (!c || c.state !== 'running') { fail(`Ausgang ${c?.state ?? 'fehlt'}`); return; }
+      const src = c.createBufferSource();
+      src.buffer = d.buf;
+      src.connect(c.destination);
+      halt = () => { src.onended = null; try { src.stop(); } catch { /* schon zu Ende */ } };
+      src.onended = () => { report('Aufnahme gespielt (Web-Audio)'); end(); };
+      src.start(0, d.range.start, d.range.end - d.range.start);
+    });
+  };
+
+  if (isWav(url)) viaElement(() => viaWebAudio(null)); else viaWebAudio(() => viaElement(null));
+  setTimeout(() => { if (!finished) report('Aufnahme: kein Ende gemeldet'); end(); }, 10000); // Sicherheitsnetz
   return () => { halt(); end(); };
 }
 
@@ -244,13 +268,16 @@ export async function recordWav(ms: number, onStart: () => void): Promise<string
     tap.onaudioprocess = null;
     source.disconnect(); tap.disconnect(); mute.disconnect();
     const rate = c.sampleRate;
+    const state = c.state;
     close();
+    // Nach einer Mikrofon-Aufnahme bleibt der Ton-Ausgang auf iPhone/iPad oft stumm – neu anlegen.
+    resetAudioContext();
     const all = new Float32Array(chunks.reduce((n, ch) => n + ch.length, 0));
     let at = 0;
     for (const ch of chunks) { all.set(ch, at); at += ch.length; }
     let peak = 0;
     for (let i = 0; i < all.length; i++) peak = Math.max(peak, Math.abs(all[i]));
-    report(`Aufnahme: ${(all.length / rate).toFixed(2)} s bei ${rate} Hz, Pegel ${peak.toFixed(3)}, Ausgang ${c.state}`);
+    report(`Aufnahme: ${(all.length / rate).toFixed(2)} s bei ${rate} Hz, Pegel ${Math.round(peak * 100)} %, Ausgang ${state}`);
     if (!all.length) return { error: 'Vom Mikrofon kam kein Ton an. Bitte noch einmal versuchen.' };
     if (peak < 0.005) return { error: 'Die Aufnahme ist stumm geblieben. Bitte noch einmal versuchen und etwas lauter sprechen.' };
     const r = audible(all, rate);

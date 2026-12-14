@@ -1,4 +1,4 @@
-import { playable, recordWav, toWav } from '../audio/clips';
+import { playable, recordWav, toWav, watchClips } from '../audio/clips';
 import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
 import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
@@ -125,6 +125,9 @@ export function parents(root: HTMLElement) {
   const soundGrid = h('div', { class: 'unlock-grid' });
   const soundTitle = h('strong', {});
   const soundMsg = h('small', { class: 'muted' });
+  // Zeigt, was bei Aufnahme und Wiedergabe zuletzt passiert ist – hilft, wenn nichts zu hören ist.
+  const clipState = h('small', { class: 'muted' });
+  const unwatch = watchClips((what) => { clipState.textContent = `Technik: ${what}`; });
   const soundRec = h('button', { class: 'btn primary' }, '🎙 Aufnehmen');
   const soundDel = h('button', { class: 'btn', 'aria-label': 'Aufnahme löschen' }, '🗑');
   const soundPlay = h('button', { class: 'btn', onclick: () => void say(current) }, '▶ Anhören');
@@ -272,7 +275,7 @@ export function parents(root: HTMLElement) {
       h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Die Stille am Anfang wird beim Abspielen übersprungen. Grün heißt: aufgenommen.'),
       soundGrid, soundTitle,
       h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
-      soundMsg),
+      soundMsg, clipState),
     section('Sichern & Übertragen',
       h('p', { class: 'muted' }, 'Zum Umziehen auf ein anderes Gerät oder als Sicherung. Die Dateien entstehen nur auf diesem Gerät; die Datei mit den Einstellungen enthält auch die Stimmaufnahmen (Lob und Laute). Einlesen ersetzt den jeweiligen Stand auf dem Gerät.'),
       h('strong', {}, 'Einstellungen & Aufnahmen'),
@@ -311,5 +314,5 @@ export function parents(root: HTMLElement) {
     }, 'Fortschritt löschen')),
   ));
   setTimePaused(true);
-  return () => setTimePaused(false);
+  return () => { unwatch(); setTimePaused(false); };
 }
