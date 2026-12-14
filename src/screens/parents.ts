@@ -1,4 +1,4 @@
-import { audioSession, playable, toWav } from '../audio/clips';
+import { playable, recordWav, toWav } from '../audio/clips';
 import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
 import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
@@ -114,7 +114,7 @@ export function parents(root: HTMLElement) {
   recBtn.onclick = async () => {
     if (voices().length >= 5) { recMsg.textContent = 'Maximal 5 Aufnahmen.'; return; }
     recBtn.disabled = true;
-    const r = await recordClip(3000, () => { recMsg.textContent = 'Aufnahme läuft … jetzt loben!'; });
+    const r = await recordWav(3000, () => { recMsg.textContent = 'Aufnahme läuft … jetzt loben!'; });
     recBtn.disabled = false;
     if (typeof r !== 'string') { recMsg.textContent = r.error; return; }
     setVoices([...voices(), r]); renderVoices(); recMsg.textContent = 'Gespeichert!';
@@ -142,7 +142,7 @@ export function parents(root: HTMLElement) {
   soundRec.onclick = async () => {
     const c = current;
     soundRec.disabled = true;
-    const r = await recordClip(1500, () => { soundMsg.textContent = 'Aufnahme läuft … jetzt nur den Laut sprechen!'; });
+    const r = await recordWav(1500, () => { soundMsg.textContent = 'Aufnahme läuft … jetzt nur den Laut sprechen!'; });
     soundRec.disabled = false;
     if (typeof r !== 'string') { soundMsg.textContent = r.error; return; }
     if (!setSound(c, r)) { soundMsg.textContent = 'Der Speicher ist voll – die Aufnahme wurde nicht gespeichert.'; return; }
@@ -312,37 +312,4 @@ export function parents(root: HTMLElement) {
   ));
   setTimePaused(true);
   return () => setTimePaused(false);
-}
-
-/** Nimmt `ms` Millisekunden vom Mikrofon auf und liefert die Aufnahme als Data-URL. */
-async function recordClip(ms: number, onStart: () => void): Promise<string | { error: string }> {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    return { error: 'Aufnehmen geht nur, wenn die App über https geöffnet ist.' };
-  }
-  let stream: MediaStream;
-  audioSession('play-and-record');
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
-    audioSession('playback');
-    const name = (e as Error)?.name ?? '';
-    return { error: name === 'NotAllowedError'
-      ? 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Geräts bzw. Browsers das Mikrofon für diese Seite erlauben.'
-      : `Das Mikrofon lässt sich nicht öffnen (${name || 'unbekannter Fehler'}).` };
-  }
-  return new Promise((resolve) => {
-    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
-    const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => chunks.push(e.data);
-    rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      audioSession('playback');
-      const fr = new FileReader();
-      // Als WAV speichern: Das spielt auch ein anderes Gerät ab, auf das die Aufnahme später umzieht.
-      fr.onload = async () => { const raw = String(fr.result); resolve((await toWav(raw)) ?? raw); };
-      fr.onerror = () => resolve({ error: 'Die Aufnahme hat nicht geklappt.' });
-      fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
-    };
-    onStart();
-    rec.start();
-    setTimeout(() => rec.stop(), ms);
-  });
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { audible, encodeWav } from '../src/audio/clips';
+import { audible, downsample, encodeWav } from '../src/audio/clips';
 import { pieces, spoken } from '../src/audio/speech';
 
 it('einzelne Mitlaute bekommen ihr Anlautwort, Wörter und Selbstlaute bleiben', () => {
@@ -47,4 +47,12 @@ it('Aufnahmen werden als 16-Bit-WAV verpackt', () => {
   expect(w.length).toBe(44 + 8);
   expect(v.getUint32(24, true)).toBe(16000);
   expect([v.getInt16(44, true), v.getInt16(46, true), v.getInt16(48, true), v.getInt16(50, true)]).toEqual([0, 32767, -32767, 32767]);
+});
+
+it('Aufnahmen werden auf 16 kHz heruntergerechnet', () => {
+  const d = downsample(new Float32Array(48000).fill(0.5), 48000);
+  expect(d.length).toBe(16000);
+  expect(d[0]).toBeCloseTo(0.5); expect(d[15999]).toBeCloseTo(0.5);
+  expect(downsample(new Float32Array(44100), 44100).length).toBe(16000);
+  expect(downsample(new Float32Array(8000), 8000).length).toBe(8000);
 });

@@ -196,3 +196,69 @@ export async function toWav(url: string): Promise<string | null> {
 
 /** Kann dieses Gerät die Aufnahme abspielen? */
 export const playable = async (url: string): Promise<boolean> => (await prepare(url)) !== null;
+
+/** Auf 16 kHz herunterrechnen (Mittelwert je Zielabschnitt – für Sprache völlig ausreichend). */
+export function downsample(data: Float32Array, from: number, to = WAV_RATE): Float32Array {
+  if (from <= to) return data;
+  const step = from / to, out = new Float32Array(Math.floor(data.length / step));
+  for (let i = 0; i < out.length; i++) {
+    const a = Math.floor(i * step), b = Math.min(data.length, Math.max(a + 1, Math.floor((i + 1) * step)));
+    let sum = 0;
+    for (let k = a; k < b; k++) sum += data[k];
+    out[i] = sum / (b - a);
+  }
+  return out;
+}
+
+/**
+ * Nimmt `ms` Millisekunden vom Mikrofon auf und liefert ein zugeschnittenes WAV als Data-URL.
+ * Bewusst ohne MediaRecorder: Dessen Format hängt vom Gerät ab (und das iPad kann seine eigenen
+ * Aufnahmen teils nicht wieder lesen). Hier werden die rohen Tonwerte mitgeschnitten.
+ */
+export async function recordWav(ms: number, onStart: () => void): Promise<string | { error: string }> {
+  if (!navigator.mediaDevices?.getUserMedia) return { error: 'Aufnehmen geht nur, wenn die App über https geöffnet ist.' };
+  audioSession('play-and-record');
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
+    audioSession('playback');
+    const name = (e as Error)?.name ?? '';
+    report(`Mikrofon: ${name}`);
+    return { error: name === 'NotAllowedError'
+      ? 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Geräts bzw. Browsers das Mikrofon für diese Seite erlauben.'
+      : `Das Mikrofon lässt sich nicht öffnen (${name || 'unbekannter Fehler'}).` };
+  }
+  const close = () => { stream.getTracks().forEach((t) => t.stop()); audioSession('playback'); };
+  try {
+    const c = audioContext();
+    if (!c) { close(); return { error: 'Auf diesem Gerät lässt sich kein Ton aufnehmen.' }; }
+    if (c.state !== 'running') await Promise.race([c.resume().catch(() => {}), soon(500)]);
+    const source = c.createMediaStreamSource(stream);
+    const tap = c.createScriptProcessor(4096, 1, 1);
+    const mute = c.createGain();
+    mute.gain.value = 0; // mitschneiden, aber nicht auf den Lautsprecher geben
+    const chunks: Float32Array[] = [];
+    tap.onaudioprocess = (e) => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    source.connect(tap); tap.connect(mute); mute.connect(c.destination);
+    onStart();
+    await soon(ms);
+    tap.onaudioprocess = null;
+    source.disconnect(); tap.disconnect(); mute.disconnect();
+    const rate = c.sampleRate;
+    close();
+    const all = new Float32Array(chunks.reduce((n, ch) => n + ch.length, 0));
+    let at = 0;
+    for (const ch of chunks) { all.set(ch, at); at += ch.length; }
+    let peak = 0;
+    for (let i = 0; i < all.length; i++) peak = Math.max(peak, Math.abs(all[i]));
+    report(`Aufnahme: ${(all.length / rate).toFixed(2)} s bei ${rate} Hz, Pegel ${peak.toFixed(3)}, Ausgang ${c.state}`);
+    if (!all.length) return { error: 'Vom Mikrofon kam kein Ton an. Bitte noch einmal versuchen.' };
+    if (peak < 0.005) return { error: 'Die Aufnahme ist stumm geblieben. Bitte noch einmal versuchen und etwas lauter sprechen.' };
+    const r = audible(all, rate);
+    const cut = all.subarray(Math.floor(r.start * rate), Math.ceil(r.end * rate));
+    return dataUrl(encodeWav(downsample(cut, rate), Math.min(rate, WAV_RATE)), 'audio/wav');
+  } catch (e) {
+    close();
+    report(`Aufnahme fehlgeschlagen: ${(e as Error)?.message ?? e}`);
+    return { error: 'Die Aufnahme hat nicht geklappt.' };
+  }
+}
