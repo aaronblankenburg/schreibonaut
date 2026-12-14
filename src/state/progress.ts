@@ -1,3 +1,4 @@
+import { applyBackup, makeBackup, type Backup, type BackupKind } from './backup';
 import { GLYPHS, LUPE_ORDER, UNITS } from '../glyphs/glyphs';
 import type { Glyph, Group } from '../glyphs/types';
 
@@ -47,6 +48,8 @@ export interface Settings {
   dailyLimit: number;
   /** Mission: die schwächste Station gelegentlich als Zusatzrunde wiederholen. */
   repeatWeak: boolean;
+  /** Schriftgröße im Schreibbereich: Höhe eines Großbuchstabens in Pixeln (0 = so groß wie möglich). */
+  writeSize: number;
 }
 
 interface Save {
@@ -68,6 +71,8 @@ interface Save {
   stations?: Record<string, number[]>;
   lastStation?: string;
   sinceExtra?: number;
+  /** Sternestand, ab dem die Sticker nach dem ersten Album gezählt werden. */
+  bonusFrom?: number;
 }
 
 const KEY = 'schreibonaut.v1';
@@ -84,7 +89,7 @@ const defaults = (): Save => ({
   stats: {},
   totalStars: 0,
   pen: 'stern',
-  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked(), dailyLimit: 0, repeatWeak: true },
+  settings: { tolerance: 'normal', speech: true, sound: true, voiceName: '', locked: initialLocked(), dailyLimit: 0, repeatWeak: true, writeSize: 0 },
   voices: [],
   detectiveBest: 0,
 });
@@ -218,13 +223,38 @@ export const PENS: Pen[] = [
   { id: 'laser', name: 'Laser', emoji: '💚', cost: 100 },
   { id: 'galaxie', name: 'Galaxie', emoji: '🌌', cost: 160 },
 ];
-export const STICKERS = ['🪐', '🌍', '🌙', '⭐', '☄️', '👽', '🛸', '🛰️', '👩‍🚀', '🌞', '🌟', '🌌', '🔭', '🌕', '👾', '🚀', '🌠', '🧑‍🚀', '🌑', '💫', '🌈', '🦄', '🐉', '🤖', '🏆', '👑', '💎', '🎆', '🐙', '🦖'];
+/** Erstes Album (Weltraum) und zweites Album (Abenteuer), in der Reihenfolge, in der sie verdient werden. */
+export const ALBUMS: { name: string; stickers: string[] }[] = [
+  { name: '🚀 Weltraum', stickers: ['🪐', '🌍', '🌙', '⭐', '☄️', '👽', '🛸', '🛰️', '👩‍🚀', '🌞', '🌟', '🌌', '🔭', '🌕', '👾', '🚀', '🌠', '🧑‍🚀', '🌑', '💫', '🌈', '🦄', '🐉', '🤖', '🏆', '👑', '💎', '🎆', '🐙', '🦖'] },
+  { name: '🗺️ Abenteuer', stickers: ['🦁', '🐯', '🐼', '🦊', '🐬', '🦈', '🐳', '🦉', '🦋', '🐢', '🦕', '🐲', '🧙', '🧚', '🏰', '⚔️', '🛡️', '🏴‍☠️', '🗝️', '🧭', '🎈', '🎨', '⚽', '🏀', '🎸', '🚂', '🚒', '🚁', '🏎️', '🎁'] },
+];
+export const STICKERS = ALBUMS.flatMap((a) => a.stickers);
+const FIRST_ALBUM = ALBUMS[0].stickers.length;
 export const STARS_PER_STICKER = 8;
 
 export const currentPen = () => data.pen;
 export function setPen(id: string) { data.pen = id; persist(); }
 export const penUnlocked = (p: Pen) => data.totalStars >= p.cost;
-export const stickerCount = () => Math.min(STICKERS.length, Math.floor(data.totalStars / STARS_PER_STICKER));
+/**
+ * Wie viele Sticker es für `total` Sterne gibt. Das erste Album füllt sich ab dem ersten Stern. Die
+ * Sticker danach zählen erst ab `bonusFrom` – dem Sternestand, als das zweite Album dazukam –,
+ * damit ein Kind mit vielen Sternen sie nicht alle auf einmal bekommt, sondern neu verdient.
+ */
+export function stickersFor(total: number, bonusFrom: number): { count: number; toNext: number } {
+  const first = FIRST_ALBUM * STARS_PER_STICKER;
+  const earned = total < first
+    ? Math.floor(total / STARS_PER_STICKER)
+    : FIRST_ALBUM + Math.floor((total - Math.max(first, bonusFrom)) / STARS_PER_STICKER);
+  const base = total < first ? 0 : Math.max(first, bonusFrom);
+  return { count: Math.min(STICKERS.length, earned), toNext: STARS_PER_STICKER - ((total - base) % STARS_PER_STICKER) };
+}
+/** Sternestand, ab dem die Sticker nach dem ersten Album zählen (wird beim ersten Bedarf festgehalten). */
+function bonusFrom(): number {
+  if (data.bonusFrom === undefined) { data.bonusFrom = Math.max(FIRST_ALBUM * STARS_PER_STICKER, data.totalStars); persist(); }
+  return data.bonusFrom;
+}
+export const stickerCount = () => stickersFor(data.totalStars, bonusFrom()).count;
+export const starsToNextSticker = () => stickersFor(data.totalStars, bonusFrom()).toNext;
 
 // ── Stimme der Eltern ──
 export const voices = () => data.voices;
@@ -243,6 +273,17 @@ export function setSound(c: string, url: string | null): boolean {
 
 export const detectiveBest = () => data.detectiveBest;
 export function setDetectiveBest(n: number) { data.detectiveBest = Math.max(data.detectiveBest, n); persist(); }
+
+// ── Sichern & Übertragen ──
+export const exportBackup = (kind: BackupKind): Backup => makeBackup(kind, data);
+/** Eingelesene Datei übernehmen. `false`, wenn der Speicher dafür nicht reicht (dann bleibt alles beim Alten). */
+export function importBackup(b: Backup): boolean {
+  const before = data;
+  data = applyBackup(data, defaults(), b);
+  if (persist()) return true;
+  data = before;
+  return false;
+}
 
 export function resetAll() { const s = data.settings; data = defaults(); data.settings = s; persist(); }
 

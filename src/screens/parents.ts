@@ -1,10 +1,11 @@
 import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
-import { ANLAUT, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
+import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
-  allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, sounds, setSound, type Tolerance,
+  allStats, giveTime, isUnlocked, remainingToday, resetAll, usedToday, setUnitUnlocked, settings, updateSettings, voices, setVoices, sounds, setSound, exportBackup, importBackup, type Tolerance,
 } from '../state/progress';
-import { h, starsText } from '../ui/dom';
+import { backupFileName, KIND_NAME, parseBackup, type BackupKind } from '../state/backup';
+import { ask, glyphSvg, h, starsText } from '../ui/dom';
 import { back, go, replace } from '../ui/router';
 import { remainingText, setTimePaused } from '../ui/timelimit';
 import { legal } from './legal';
@@ -147,6 +148,58 @@ export function parents(root: HTMLElement) {
   };
   renderSounds();
 
+  // ── Schriftgröße im Schreibbereich ──
+  const SIZE_DEFAULT = 120;
+  const sizePreview = h('div', { class: 'size-preview' }, glyphSvg(GLYPH_MAP.get('A')!, { lines: true, range: [-6, 96], color: '#ffd23f', width: 4 }));
+  const sizeRange = h('input', { type: 'range', min: '40', max: '300', step: '5', 'aria-label': 'Schriftgröße' }) as HTMLInputElement;
+  const sizeInfo = h('small', { class: 'muted' });
+  const showSize = () => {
+    const px = settings().writeSize;
+    sizeRange.hidden = sizePreview.hidden = px === 0;
+    sizeRange.value = String(px || SIZE_DEFAULT);
+    // Vorschau in Originalgröße: Der Ausschnitt ist 102 Einheiten hoch, der Großbuchstabe 60.
+    sizePreview.style.height = `${(px || SIZE_DEFAULT) * 1.7}px`;
+    sizeInfo.textContent = px === 0
+      ? 'Die Schrift füllt die ganze Schreibfläche.'
+      : 'So groß wird im Schreibbereich höchstens geschrieben (Vorschau in Originalgröße). Auf kleinen Bildschirmen bleibt die Schrift so groß, wie sie hinpasst.';
+  };
+  sizeRange.oninput = () => { updateSettings({ writeSize: Number(sizeRange.value) }); showSize(); };
+  showSize();
+
+  // ── Sichern & Übertragen ──
+  const backupMsg = h('small', { class: 'muted' });
+  const exportFile = async (kind: BackupKind) => {
+    const name = backupFileName(kind);
+    const file = new File([JSON.stringify(exportBackup(kind))], name, { type: 'application/json' });
+    // Auf Handy und Tablet über den Teilen-Dialog (dort klappt ein Download oft nicht), sonst als Download.
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    if (touch && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); backupMsg.textContent = `„${KIND_NAME[kind]}“ exportiert.`; return; } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = h('a', { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    backupMsg.textContent = `„${KIND_NAME[kind]}“ als Datei ${name} gespeichert.`;
+  };
+  const importFile = (kind: BackupKind) => {
+    const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const b = parseBackup(await f.text(), kind);
+      if ('error' in b) { backupMsg.textContent = b.error; return; }
+      const when = b.exported ? ` vom ${new Date(b.exported).toLocaleDateString('de-DE')}` : '';
+      const yes = await ask(root, { emoji: '📥', title: `„${KIND_NAME[kind]}“${when} einlesen? Der bisherige Stand auf diesem Gerät wird ersetzt.`, yes: 'Ersetzen', no: 'Abbrechen' });
+      if (!yes) return;
+      if (!importBackup(b)) { backupMsg.textContent = 'Der Speicher auf diesem Gerät reicht dafür nicht – es wurde nichts geändert.'; return; }
+      replace(parents);
+    };
+    input.click();
+  };
+
   // ── Diagnose ──
   const speechLogBox = h('pre', { class: 'speech-log' });
   const showSpeechLog = () => { speechLogBox.textContent = speechLog().join('\n') || 'Noch keine Ansagen.'; };
@@ -180,12 +233,25 @@ export function parents(root: HTMLElement) {
       h('label', { class: 'row' }, 'Stimme: ', voiceSel,
         h('button', { class: 'btn', onclick: () => void say('Hallo! So klinge ich. Schreib mit mir!') }, '▶')),
       noVoice,
-      toggle('Töne', st.sound, (v) => updateSettings({ sound: v }))),
+      toggle('Töne', st.sound, (v) => updateSettings({ sound: v })),
+      toggle('Schrift so groß wie möglich', st.writeSize === 0, (v) => { updateSettings({ writeSize: v ? 0 : SIZE_DEFAULT }); showSize(); }),
+      sizeRange, sizePreview, sizeInfo),
     section('Laute selbst aufnehmen (freiwillig)',
       h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Die Stille am Anfang wird beim Abspielen übersprungen. Grün heißt: aufgenommen.'),
       soundGrid, soundTitle,
       h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
       soundMsg),
+    section('Sichern & Übertragen',
+      h('p', { class: 'muted' }, 'Zum Umziehen auf ein anderes Gerät oder als Sicherung. Die Dateien entstehen nur auf diesem Gerät; die Datei mit den Einstellungen enthält auch die Stimmaufnahmen (Lob und Laute). Einlesen ersetzt den jeweiligen Stand auf dem Gerät.'),
+      h('strong', {}, 'Einstellungen & Aufnahmen'),
+      h('div', { class: 'home-row' },
+        h('button', { class: 'btn', onclick: () => void exportFile('einstellungen') }, '📤 Exportieren'),
+        h('button', { class: 'btn', onclick: () => importFile('einstellungen') }, '📥 Importieren')),
+      h('strong', {}, 'Lernfortschritt'),
+      h('div', { class: 'home-row' },
+        h('button', { class: 'btn', onclick: () => void exportFile('lernfortschritt') }, '📤 Exportieren'),
+        h('button', { class: 'btn', onclick: () => importFile('lernfortschritt') }, '📥 Importieren')),
+      backupMsg),
     section('Diagnose Sprachausgabe',
       h('p', { class: 'muted' }, 'Falls die Stimme manchmal ausbleibt: Hier steht, was bei den letzten Ansagen passiert ist (nur seit dem Öffnen der App, nichts wird gespeichert oder verschickt).'),
       speechLogBox,

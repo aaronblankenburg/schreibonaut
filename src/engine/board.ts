@@ -3,7 +3,7 @@ import type { Glyph, Pt } from '../glyphs/types';
 import { bbox, dist } from './geom';
 import type { Tracer } from './tracer';
 
-interface Ink { pts: Pt[]; pen: string; alpha: number; fading: boolean }
+interface Ink { pts: Pt[]; pen: string; alpha: number; fading: boolean; /** Mit dem Finger (oder Handballen) gezogen. */ touch: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; text?: string }
 
 const ROCKET = '🚀';
@@ -14,6 +14,22 @@ export interface BoardHandlers {
   down?: (p: Pt) => void;
   move?: (p: Pt) => void;
   up?: () => void;
+  /** Der Strich wurde abgebrochen (aufgelegte Hand, Stift übernimmt); seine Tinte ist schon entfernt. */
+  cancel?: () => void;
+}
+
+/*
+ * Stift-Modus: Sobald in dieser Sitzung einmal ein Stift die Schreibfläche berührt hat, zählt dort
+ * nur noch der Stift – die aufgelegte Hand schreibt dann nicht mehr mit. Gilt bis zum Neustart der
+ * App oder bis jemand das Stift-Zeichen auf der Fläche antippt.
+ */
+let penMode = false;
+const penWatchers = new Set<() => void>();
+export const isPenMode = () => penMode;
+export function setPenMode(on: boolean) {
+  if (penMode === on) return;
+  penMode = on;
+  for (const w of penWatchers) w();
 }
 
 /**
@@ -29,6 +45,11 @@ export class Board {
   private raf = 0;
   private ro: ResizeObserver;
   private pointerId: number | null = null;
+  private pointerType = '';
+  /** Anzahl der Tintenstriche beim Aufsetzen – alles danach gehört zum laufenden Strich. */
+  private inksAtDown = 0;
+  private penBadge: HTMLButtonElement;
+  private limit = 0;
 
   glyph: Glyph | null = null;
   /** 'trace' = Vorlage mit Startpunkt/Pfeilen, 'ghost' = blasse Vorlage, 'none' = leere Lineatur */
@@ -49,6 +70,14 @@ export class Board {
     this.canvas.className = 'board';
     parent.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d')!;
+    this.penBadge = document.createElement('button');
+    this.penBadge.className = 'pen-badge';
+    this.penBadge.textContent = '✏️ nur Stift';
+    this.penBadge.setAttribute('aria-label', 'Nur der Stift schreibt. Antippen, um wieder mit dem Finger zu schreiben.');
+    this.penBadge.onclick = () => setPenMode(false);
+    parent.appendChild(this.penBadge);
+    this.showPenMode();
+    penWatchers.add(this.showPenMode);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.canvas);
     this.resize();
@@ -61,7 +90,24 @@ export class Board {
   destroy() {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
+    penWatchers.delete(this.showPenMode);
+    this.penBadge.remove();
     this.canvas.remove();
+  }
+
+  private showPenMode = () => { this.penBadge.hidden = !penMode; };
+
+  /**
+   * Obergrenze für die Schriftgröße: Höhe eines Großbuchstabens in Bildschirm-Pixeln
+   * (0 = so groß, wie die Fläche es hergibt).
+   */
+  set sizeLimit(px: number) {
+    if (px === this.limit) return;
+    this.limit = px;
+    if (!this.W) return;
+    this.computeScale();
+    this.layoutGlyph();
+    this.paintBackground();
   }
 
   // ── Koordinaten ──
@@ -86,6 +132,7 @@ export class Board {
   private computeScale() {
     const gw = this.glyph ? this.glyph.maxX - this.glyph.minX : 30;
     this.s = Math.min(this.H / 116, (this.W - this.anchorW - 16) / Math.max(60, gw + 14));
+    if (this.limit > 0) this.s = Math.min(this.s, this.limit / (BASE - TOP));
     this.oy = (this.H - 114 * this.s) / 2 + 16 * this.s;
   }
 
@@ -142,11 +189,32 @@ export class Board {
       const r = el.getBoundingClientRect();
       return this.toUnit({ x: e.clientX - r.left, y: e.clientY - r.top });
     };
+    /** Laufenden Strich verwerfen, ohne ihn zu werten. */
+    const abort = () => {
+      if (this.pointerId === null) return;
+      try { el.releasePointerCapture(this.pointerId); } catch { /* schon losgelassen */ }
+      this.pointerId = null;
+      this.inks.length = Math.min(this.inks.length, this.inksAtDown);
+      this.handlers.cancel?.();
+    };
     el.addEventListener('pointerdown', (e) => {
-      if (!this.inputEnabled || this.pointerId !== null) return;
+      if (!this.inputEnabled) return;
+      const pen = e.pointerType === 'pen';
+      if (penMode && e.pointerType === 'touch') return; // aufgelegte Hand
+      if (this.pointerId !== null) {
+        // Die Hand lag schon auf, jetzt kommt der Stift: Er übernimmt.
+        if (pen && this.pointerType !== 'pen') abort(); else return;
+      }
+      if (pen && !penMode) {
+        setPenMode(true);
+        // Was die Hand in diesem Versuch schon hinterlassen hat, verschwindet.
+        this.inks = this.inks.filter((i) => !i.touch);
+      }
       e.preventDefault();
       this.pointerId = e.pointerId;
-      el.setPointerCapture(e.pointerId);
+      this.pointerType = e.pointerType;
+      this.inksAtDown = this.inks.length;
+      try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
       this.demo = null;
       this.handlers.down?.(pos(e));
     });
@@ -156,17 +224,17 @@ export class Board {
       const evs = e.getCoalescedEvents?.() ?? [e];
       for (const ce of evs.length ? evs : [e]) this.handlers.move?.(pos(ce));
     });
-    const up = (e: PointerEvent) => {
+    el.addEventListener('pointerup', (e) => {
       if (e.pointerId !== this.pointerId) return;
       this.pointerId = null;
       this.handlers.up?.();
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    });
+    // Vom System abgebrochen (z. B. als Handballen erkannt): nicht als Strich werten.
+    el.addEventListener('pointercancel', (e) => { if (e.pointerId === this.pointerId) abort(); });
   }
 
   // ── Tinte ──
-  beginInk(p: Pt) { this.inks.push({ pts: [p], pen: this.pen, alpha: 1, fading: false }); }
+  beginInk(p: Pt) { this.inks.push({ pts: [p], pen: this.pen, alpha: 1, fading: false, touch: this.pointerType === 'touch' }); }
   extendInk(p: Pt) {
     const ink = this.inks[this.inks.length - 1];
     if (!ink) return;
@@ -300,7 +368,7 @@ export class Board {
     const c = this.ctx;
     const y = this.oy + 45 * this.s + Math.sin(time / 600) * 3;
     const x = this.anchorW * 0.45;
-    const size = Math.min(this.anchorW * 0.75, 48);
+    const size = Math.min(this.anchorW * 0.75, 48, Math.max(18, 70 * this.s));
     c.save();
     c.translate(x, y);
     // Abgasstrahl

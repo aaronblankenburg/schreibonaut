@@ -51,6 +51,9 @@ export class Tracer {
   get stroke() { return this.strokes[this.current]; }
   get progressPoint(): Pt | null { return this.stroke ? this.stroke.pts[this.progress] : null; }
 
+  /** Angefangenen Strich fallen lassen, ohne Fehler zu zählen (z. B. aufgelegte Hand). */
+  abort() { this.active = false; this.chaining = false; this.progress = 0; }
+
   reset() { this.current = 0; this.progress = 0; this.active = false; this.chaining = false; this.slips = 0; this.variant = 0; }
 
   /** Gleiche bisher geschriebene Striche (Start/Ende nah beieinander)? */

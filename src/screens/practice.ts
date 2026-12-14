@@ -6,7 +6,7 @@ import { Tracer } from '../engine/tracer';
 import { describe, shortName } from '../glyphs/glyphs';
 import type { Glyph, Pt } from '../glyphs/types';
 import {
-  addStars, awardStars, completeMission, currentPen, PENS, record, stickerCount, STICKERS, toleranceFactor, totalStars,
+  addStars, awardStars, completeMission, currentPen, PENS, record, settings, stickerCount, STICKERS, toleranceFactor, totalStars,
 } from '../state/progress';
 import { ask, glyphSvg, h, overlay } from '../ui/dom';
 import { DISMISS_EVENT, setLeaveGuard } from '../ui/router';
@@ -52,6 +52,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
     });
 
     const board = new Board(stage);
+    board.sizeLimit = settings().writeSize;
     board.pen = currentPen();
 
     let lastSpoken = '';
@@ -140,6 +141,7 @@ export function practice(queue: Glyph[], onExit: () => void) {
               void tell('Fast! Fahr bis zum Ende der Bahn.');
             }
           },
+          cancel: () => tracer.abort(),
         };
       });
     }
@@ -177,14 +179,16 @@ export function practice(queue: Glyph[], onExit: () => void) {
           board.showGhost(false);
           board.inputEnabled = true;
         };
+        // Automatisch prüfen, wenn genug Striche da sind und kurz Pause ist.
+        const pause = () => {
+          const n = board.userStrokes().filter((s) => s.length > 2).length;
+          if (n >= needed) timer = window.setTimeout(finish, 1500);
+        };
         board.handlers = {
           down: (p) => { clearTimeout(timer); board.beginInk(p); },
           move: (p) => board.extendInk(p),
-          up: () => {
-            const n = board.userStrokes().filter((s) => s.length > 2).length;
-            // Automatisch prüfen, wenn genug Striche da sind und kurz Pause ist.
-            if (n >= needed) timer = window.setTimeout(finish, 1500);
-          },
+          up: pause,
+          cancel: pause,
         };
       });
     }
