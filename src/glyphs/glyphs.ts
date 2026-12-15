@@ -23,7 +23,7 @@
 import { A, D, L, S } from './build';
 import type { Glyph, Group, Stroke } from './types';
 
-interface Extra { mirrorOf?: string; alts?: Stroke[][] }
+interface Extra { mirrorOf?: string; alts?: Stroke[][]; forms?: Stroke[][] }
 
 /*
  * Breite der Buchstaben wie in der Buchstabentabelle von PASSWORT LUPE (in Einheiten; Großbuchstaben
@@ -37,7 +37,7 @@ const WIDTH: Record<string, number> = {
 };
 
 function g(char: string, group: Group, strokes: Stroke[], hint: string, extra: string | Extra = {}): Glyph {
-  let { mirrorOf, alts } = typeof extra === 'string' ? { mirrorOf: extra, alts: undefined as Stroke[][] | undefined } : extra;
+  let { mirrorOf, alts, forms } = typeof extra === 'string' ? { mirrorOf: extra, alts: undefined as Stroke[][] | undefined, forms: undefined as Stroke[][] | undefined } : extra;
   let minX = Infinity, maxX = -Infinity;
   for (const s of strokes) for (const p of s) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); }
   const target = WIDTH[char];
@@ -46,9 +46,10 @@ function g(char: string, group: Group, strokes: Stroke[], hint: string, extra: s
     const widen = (st: Stroke[]) => st.map((s) => s.map((p) => ({ x: x0 + (p.x - x0) * f, y: p.y })));
     strokes = widen(strokes);
     alts = alts?.map(widen);
+    forms = forms?.map(widen);
     maxX = x0 + (maxX - x0) * f;
   }
-  return { char, group, strokes, hint, mirrorOf, alts, minX, maxX };
+  return { char, group, strokes, hint, mirrorOf, alts, forms, minX, maxX };
 }
 
 // Wiederverwendete Teile
@@ -58,6 +59,8 @@ const bigU = (): Stroke[] => [S(L(3, 0, 3, 42), A(15, 42, 12, 18, 180, 360), L(2
 const smallA = (): Stroke[] => [A(14, 45, 11, 15, 30, 390), L(25, 30, 25, 60)];
 const smallO = (): Stroke[] => [A(15, 45, 12, 15, 60, 420)];
 const smallU = (): Stroke[] => [S(L(3, 30, 3, 48), A(14, 48, 11, 12, 180, 360), L(25, 48, 25, 30)), L(25, 30, 25, 60)];
+/** Viele Kinder schreiben das kleine u als Bogen ohne den Stock rechts – das gilt auch. */
+const smallUCup = (): Stroke[] => [S(L(3, 30, 3, 48), A(14, 48, 11, 12, 180, 360), L(25, 48, 25, 30))];
 
 export const GLYPHS: Glyph[] = [
   // ───────────── Ziffern ─────────────
@@ -180,7 +183,7 @@ export const GLYPHS: Glyph[] = [
     'Oben rechts anfangen, zuerst nach links ←, wie eine kleine Schlange.'),
   g('t', 'buchstaben', [S(L(9, 8, 9, 53), A(15, 53, 6, 7, 180, 290)), L(2, 30, 20, 30)],
     'Runter mit kleinem Haken nach rechts →, dann der Querstrich.'),
-  g('u', 'buchstaben', smallU(), 'Runter, herum und hoch, dann der Stock rechts runter.'),
+  g('u', 'buchstaben', smallU(), 'Runter, herum und hoch, dann der Stock rechts runter.', { forms: [smallUCup()] }),
   g('v', 'buchstaben', [L(2, 30, 14, 60, 26, 30)], 'Schräg runter und wieder hoch.'),
   g('w', 'buchstaben', [L(1, 30, 8, 60, 16, 31, 24, 60, 31, 30)], 'Runter, hoch, runter, hoch.'),
   g('x', 'buchstaben', [L(3, 30, 25, 60), L(3, 60, 25, 30)], 'Erst von links oben nach rechts unten ↘, dann von links unten nach rechts oben ↗.',
@@ -189,7 +192,7 @@ export const GLYPHS: Glyph[] = [
   g('z', 'buchstaben', [L(3, 30, 25, 30, 3, 60, 25, 60)], 'Nach rechts →, schräg zurück, wieder nach rechts →.'),
   g('ä', 'buchstaben', [...smallA(), D(9, 20), D(20, 20)], 'Ein a mit zwei Pünktchen.'),
   g('ö', 'buchstaben', [...smallO(), D(10, 20), D(20, 20)], 'Ein o mit zwei Pünktchen.'),
-  g('ü', 'buchstaben', [...smallU(), D(8, 20), D(20, 20)], 'Ein u mit zwei Pünktchen.'),
+  g('ü', 'buchstaben', [...smallU(), D(8, 20), D(20, 20)], 'Ein u mit zwei Pünktchen.', { forms: [[...smallUCup(), D(8, 20), D(20, 20)]] }),
   g('ß', 'buchstaben', [S(L(3, 75, 3, 12), A(12, 12, 9, 11, 180, -90)), A(12, 40, 12, 17, 90, -120)],
     'Von ganz unten hoch, oben ein Bogen, dann der große Bauch nach rechts →.'),
 ];

@@ -181,7 +181,6 @@ h3 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
 .unlock { min-height: 44px; border-radius: 12px; border: 2px solid var(--line); background: transparent; color: var(--muted); font-size: 1.1rem; font-weight: 800; }
 .unlock.on { background: rgba(61, 220, 132, 0.2); border-color: var(--green); color: var(--text); }
 .unlock.current { outline: 3px solid var(--text); outline-offset: 1px; }
-.speech-log { max-height: 220px; overflow: auto; font-size: 0.72rem; white-space: pre-wrap; background: rgba(0, 0, 0, 0.25); border-radius: 10px; padding: 8px; margin: 0; }
 .size-preview { align-self: flex-start; max-width: 100%; overflow: hidden; border-radius: 10px; background: rgba(0, 0, 0, 0.25); }
 .size-preview[hidden] { display: none; }
 .size-preview .glyph-svg { height: 100%; width: auto; display: block; }

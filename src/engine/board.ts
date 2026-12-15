@@ -57,6 +57,11 @@ export class Board {
   tracer: Tracer | null = null;
   pen = 'stern';
   inks: Ink[] = [];
+  /** Schon geschriebene Zeichen eines Wortes: bleiben links stehen, während rechts weitergeschrieben wird. */
+  private kept: Ink[] = [];
+  /** Zum Schluss das ganze Wort zeigen statt des aktuellen Zeichens. */
+  private overview = false;
+  private widest = 0;
   private particles: Particle[] = [];
   private demo: { stroke: number; t: number } | null = null;
   private flip: { axis: 'x' | 'y'; t: number; cx: number; cy: number } | null = null;
@@ -130,7 +135,8 @@ export class Board {
 
   /** Maßstab: Höhe −16 … 98 Einheiten muss passen, und die Breite des Zeichens (breite wie W, M). */
   private computeScale() {
-    const gw = this.glyph ? this.glyph.maxX - this.glyph.minX : 30;
+    let gw = Math.max(this.glyph ? this.glyph.maxX - this.glyph.minX : 30, this.widest);
+    if (this.overview) { const b = this.keptBox(); if (b) gw = b.max - b.min; }
     this.s = Math.min(this.H / 116, (this.W - this.anchorW - 16) / Math.max(60, gw + 14));
     if (this.limit > 0) this.s = Math.min(this.s, this.limit / (BASE - TOP));
     this.oy = (this.H - 114 * this.s) / 2 + 16 * this.s;
@@ -141,7 +147,50 @@ export class Board {
     const g = this.glyph;
     const mid = g ? (g.minX + g.maxX) / 2 : 15;
     this.ox = cx - mid * this.s;
+    const box = this.keptBox();
+    if (!box) return;
+    const left = this.anchorW + 8, right = this.W - 8;
+    if (this.overview || !g) { this.ox = (left + right) / 2 - ((box.min + box.max) / 2) * this.s; return; }
+    // Wort: das bisher Geschriebene und das nächste Zeichen zusammen in die Mitte – passt das nicht
+    // mehr, rückt das Wort nach links aus dem Bild und das nächste Zeichen steht rechts.
+    const end = g.maxX + 7, width = (end - box.min) * this.s;
+    this.ox = width <= right - left ? left + (right - left - width) / 2 - box.min * this.s : right - end * this.s;
   }
+
+  private keptBox(): { min: number; max: number } | null {
+    if (!this.kept.length) return null;
+    let min = Infinity, max = -Infinity;
+    for (const k of this.kept) for (const p of k.pts) { min = Math.min(min, p.x); max = Math.max(max, p.x); }
+    return { min, max };
+  }
+
+  private relayout() {
+    if (!this.W) return;
+    const before = this.s;
+    this.computeScale();
+    this.layoutGlyph();
+    if (this.s !== before) this.paintBackground();
+  }
+
+  /** Alle Zeichen eines Wortes im selben Maßstab schreiben: Breite des breitesten Zeichens (0 = aus). */
+  set uniformWidth(units: number) { this.widest = units; this.relayout(); }
+
+  /**
+   * Das eben geschriebene Zeichen stehen lassen und Platz für das nächste machen: `advance` ist der
+   * Abstand vom Ursprung dieses Zeichens zum Ursprung des nächsten (in Einheiten). Mit `template`
+   * bleibt statt der Schrift blass die Vorlage stehen (wenn das Zeichen gezeigt werden musste).
+   */
+  keepInks(advance: number, template?: Glyph) {
+    const fresh: Ink[] = template
+      ? template.strokes.map((pts) => ({ pts: pts.map((p) => ({ ...p })), pen: this.pen, alpha: 0.45, fading: false, touch: false }))
+      : this.inks.filter((i) => !i.fading).map((i) => ({ ...i, alpha: 1 }));
+    this.kept.push(...fresh);
+    for (const k of this.kept) for (const p of k.pts) p.x -= advance;
+    this.inks = [];
+  }
+  /** Das ganze Wort zeigen (verkleinert, falls es sonst nicht ins Bild passt). */
+  showKept() { this.overview = true; this.glyph = null; this.relayout(); }
+  clearKept() { this.kept = []; this.overview = false; this.relayout(); }
 
   setGlyph(g: Glyph | null) {
     const before = this.s;
@@ -471,6 +520,7 @@ export class Board {
   private drawInks(time: number) {
     const c = this.ctx;
     this.inks = this.inks.filter((i) => i.alpha > 0.02);
+    for (const k of this.kept) { c.save(); c.globalAlpha = k.alpha; this.drawPenStroke(k, time); c.restore(); }
     for (const ink of this.inks) {
       if (ink.fading) ink.alpha *= 0.9;
       c.save();

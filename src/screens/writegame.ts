@@ -3,7 +3,7 @@ import { sfx, vibrate } from '../audio/sfx';
 import { Board, isPenMode, wait } from '../engine/board';
 import { analyze, classify, heightRatio, likelyOther, lineFit, sameShapePartner } from '../engine/recognize';
 import { GLYPH_MAP, shortName } from '../glyphs/glyphs';
-import type { Glyph } from '../glyphs/types';
+import type { Glyph, Pt } from '../glyphs/types';
 import { addStars, completeMission, currentPen, record, settings, toleranceFactor, totalStars } from '../state/progress';
 import { ask, glyphRange, glyphSvg, h, overlay } from '../ui/dom';
 import { back, DISMISS_EVENT, setLeaveGuard } from '../ui/router';
@@ -27,6 +27,8 @@ export interface Round {
   retry?: () => Promise<void>;
   /** Nach der gelösten Runde (z. B. Rakete startet). */
   solved?: () => Promise<void>;
+  /** Die Kästchen bilden ein Wort: Geschriebenes bleibt stehen, rechts daneben geht es weiter. */
+  word?: boolean;
 }
 
 export interface GameConfig {
@@ -151,6 +153,13 @@ export function writeGame(cfg: GameConfig) {
     /** Ein Kästchen beschreiben lassen, bis es stimmt. Gibt die Anzahl der Fehler zurück. */
     async function writeSlot(slot: Slot, round: Round, range?: [number, number]): Promise<number> {
       const gl = slot.glyph;
+      const next = round.slots[round.slots.indexOf(slot) + 1]?.glyph;
+      /** Zeichen fertig: im Wort bleibt es stehen, das nächste beginnt mit etwas Abstand rechts daneben. */
+      const settle = (strokes: Pt[][] | null) => {
+        if (!round.word) { board.clearInks(); return; }
+        const right = Math.max(gl.maxX, ...(strokes ?? []).flat().map((p) => p.x));
+        board.keepInks(next ? right + LETTER_GAP - next.minX : 0, strokes ? undefined : gl);
+      };
       slot.el.classList.add('current');
       board.setGlyph(gl);
       board.tracer = null;
@@ -194,7 +203,7 @@ export function writeGame(cfg: GameConfig) {
             void tell('Genau auf den Linien: Extra-Stern! ⭐', false);
             await wait(500);
           }
-          board.clearInks();
+          settle(strokes);
           return mistakes;
         }
 
@@ -240,6 +249,8 @@ export function writeGame(cfg: GameConfig) {
           await board.playDemo();
           board.showGhost(false);
           fillSlot(slot.el, gl, range);
+          board.clearInks();
+          settle(null);
           return mistakes;
         }
         if (attempt === 3) void tell('Ich helfe dir ein bisschen.', false);
@@ -260,15 +271,18 @@ export function writeGame(cfg: GameConfig) {
         check();
         let mistakes = 0;
         const range = glyphRange(round.slots.map((s) => s.glyph));
+        board.uniformWidth = round.word ? Math.max(...round.slots.map((s) => s.glyph.maxX - s.glyph.minX)) : 0;
         for (const slot of round.slots) mistakes += await writeSlot(slot, round, range);
         check();
+        if (round.word) board.showKept(); // das ganze Wort in der eigenen Handschrift
         if (mistakes === 0) perfect++;
         dots.children[i]?.classList.add('done');
         board.celebrate(); sfx.success();
         if (round.solved) await round.solved();
         await praise((t) => { void tell(t, false); });
-        await wait(500);
+        await wait(round.word ? 1500 : 500);
         check();
+        board.clearKept();
       }
       setLeaveGuard(null);
       completeMission(perfect / rounds.length);
@@ -289,6 +303,9 @@ export function writeGame(cfg: GameConfig) {
 }
 
 class Exit extends Error {}
+
+/** Abstand zwischen zwei Buchstaben eines Wortes (Lineatur-Einheiten). */
+const LETTER_GAP = 8;
 
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 

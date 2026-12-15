@@ -18,6 +18,7 @@ export const wordWorkshop = writeGame({
     return {
       prompt,
       slots,
+      word: true,
       task: `Schreib: ${w.word}`,
       wrong: () => `Hör nochmal genau: ${w.syllables.replace(/-/g, ' – ')}`,
     };

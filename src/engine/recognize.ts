@@ -76,8 +76,29 @@ export const isSymmetric = (gl: Glyph) => templates(gl).mirror === null;
 
 const accepted = (v: Verdict) => v.kind === 'ok' || v.kind === 'order' || v.kind === 'direction';
 
-/** Bewertet ein frei geschriebenes Zeichen. */
+/** Die anderen erlaubten Formen eines Zeichens als eigene (namenlose) Vorlagen. */
+const formGlyphs = new Map<string, Glyph[]>();
+function formsOf(gl: Glyph): Glyph[] {
+  let f = formGlyphs.get(gl.char);
+  if (!f) {
+    f = (gl.forms ?? []).map((strokes, i) => ({ ...gl, char: `${gl.char}\u0000${i}`, strokes, alts: undefined, forms: undefined }));
+    formGlyphs.set(gl.char, f);
+  }
+  return f;
+}
+
+/** Bewertet ein frei geschriebenes Zeichen – gegen die Vorlage und, falls es nicht passt, gegen ihre anderen Formen. */
 export function analyze(user: Stroke[], gl: Glyph, opts: RecognizeOptions = {}): Verdict {
+  const main = analyzeForm(user, gl, opts);
+  if (accepted(main) || main.kind === 'mirrored' || main.kind === 'upsideDown') return main;
+  for (const form of formsOf(gl)) {
+    const v = analyzeForm(user, form, opts);
+    if (accepted(v)) return v;
+  }
+  return main;
+}
+
+function analyzeForm(user: Stroke[], gl: Glyph, opts: RecognizeOptions): Verdict {
   const tol = opts.tolerance ?? 1;
   const raw = user.filter((s) => s.length > 0);
   const first = judge(raw, gl, tol);
@@ -138,7 +159,7 @@ function judge(user: Stroke[], gl: Glyph, tol: number): Verdict {
 
   // Zwei Pünktchen, wo keine hingehören: Das ist ein Umlaut, nicht das gesuchte Zeichen.
   if (needed === 0 && countDots(user) >= 2) {
-    const umlaut = byGroup(gl.group).find((c) => c !== gl && neededDots(c) === 2 && base(c.char) === gl.char);
+    const umlaut = byGroup(gl.group).find((c) => c !== gl && neededDots(c) === 2 && base(c.char) === letter(gl));
     return umlaut ? { kind: 'wrong', other: umlaut, ...base0 } : { kind: 'unclear', ...base0 };
   }
 
@@ -306,6 +327,8 @@ export function classify(user: Stroke[], candidates: Glyph[], withMirrors = true
 
 /** Buchstabe ohne Pünktchen: Ü → U, ä → a. */
 const base = (c: string) => c.normalize('NFD')[0];
+/** Der Buchstabe einer Vorlage – auch bei einer ihrer anderen Formen. */
+const letter = (g: Glyph) => g.char.split('\u0000')[0];
 
 /** Wie viele Punkte (sehr kurze Striche) hat das Kind gesetzt? */
 function countDots(strokes: Stroke[]): number {
@@ -321,9 +344,13 @@ function countDots(strokes: Stroke[]): number {
  */
 export function sameShapePartner(a: Glyph, b: Glyph): boolean {
   if (a === b) return false;
-  if (base(a.char) === base(b.char) && a.char !== b.char && (a.char === a.char.toUpperCase()) === (b.char === b.char.toUpperCase())) return true;
-  if (a.char.toLowerCase() !== b.char.toLowerCase()) return false;
-  return cloudDistance(coarseTemplates(a).ok, coarseTemplates(b).ok) < 0.065;
+  // Eine andere Form desselben Zeichens (siehe formsOf) trägt denselben Buchstaben.
+  const ca = letter(a), cb = letter(b);
+  if (ca === cb) return true;
+  if (base(ca) === base(cb) && (ca === ca.toUpperCase()) === (cb === cb.toUpperCase())) return true;
+  if (ca.toLowerCase() !== cb.toLowerCase()) return false;
+  // Auch eine andere erlaubte Form zählt (u ohne Stock sieht aus wie ein kleines U).
+  return [a, ...formsOf(a)].some((x) => [b, ...formsOf(b)].some((y) => cloudDistance(coarseTemplates(x).ok, coarseTemplates(y).ok) < 0.065));
 }
 
 /** Höhe der Schrift im Verhältnis zur Vorlage (1 = gleich groß), für groß/klein bei O/o, S/s … */

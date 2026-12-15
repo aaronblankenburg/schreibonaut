@@ -13,6 +13,8 @@ export interface Glyph {
   hint: string;
   /** Weitere als richtig geltende Schreibweisen (andere Strichfolge/-richtung). */
   alts?: Stroke[][];
+  /** Andere Formen, die ebenfalls als richtig gelten (z. B. das kleine u ohne Stock). */
+  forms?: Stroke[][];
   /** Wird beim Spiegeln oft mit diesem Zeichen verwechselt. */
   mirrorOf?: string;
   /** Vom Erkenner berechnet: sieht gespiegelt (fast) gleich aus. */

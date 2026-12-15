@@ -37,15 +37,9 @@ export function audible(data: Float32Array, rate: number): Range {
 interface Decoded { buf: AudioBuffer; range: Range }
 const cache = new Map<string, Promise<Decoded | null>>();
 
-/** Meldungen fürs Diagnose-Protokoll im Elternbereich; die letzte lässt sich dort direkt anzeigen. */
-let logger: (what: string) => void = () => {};
-let last = '';
-const watchers = new Set<(what: string) => void>();
-function report(what: string) { last = what; logger(what); for (const w of watchers) w(what); }
-export function setClipLogger(fn: (what: string) => void) { logger = fn; }
-/** Über jede Meldung zu Aufnahme und Wiedergabe informiert werden; die Rückgabe meldet wieder ab. */
-export function watchClips(fn: (what: string) => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; }
-export const lastClipNote = () => last;
+/** Meldungen zu Aufnahme und Wiedergabe (landen im Protokoll von speech.ts, zur Fehlersuche). */
+let report: (what: string) => void = () => {};
+export function setClipLogger(fn: (what: string) => void) { report = fn; }
 const kind = (url: string) => url.slice(5, url.indexOf(';') > 0 ? url.indexOf(';') : 20);
 
 /** Inhalt einer Data-URL (ohne fetch – das klappt nicht in jedem Browser). */

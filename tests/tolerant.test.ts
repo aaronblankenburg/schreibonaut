@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { L } from '../src/glyphs/build';
+import { A, L, S } from '../src/glyphs/build';
 import { GLYPH_MAP } from '../src/glyphs/glyphs';
 import type { Stroke } from '../src/glyphs/types';
 import { analyze } from '../src/engine/recognize';
@@ -68,4 +68,13 @@ describe('Erkennung ist nicht pingelig', () => {
     expect(analyze(mirrored, G('N')).kind).toBe('mirrored');
     expect(analyze([...mirrored, ...mirrored.map((s) => shift(s, 2, 1))], G('N')).kind).not.toBe('ok');
   });
+});
+
+it('das kleine u gilt auch ohne den Stock rechts', () => {
+  const cup = [S(L(3, 30, 3, 48), A(14, 48, 11, 12, 180, 360), L(25, 48, 25, 30))];
+  expect(analyze(cup, GLYPH_MAP.get('u')!).kind).toBe('ok');
+  expect(analyze([...cup, [{ x: 8, y: 20 }], [{ x: 20, y: 20 }]], GLYPH_MAP.get('ü')!).kind).toBe('ok');
+  expect(analyze(cup, GLYPH_MAP.get('ü')!).kind).toBe('dots');
+  expect(analyze(GLYPH_MAP.get('v')!.strokes, GLYPH_MAP.get('u')!).kind).not.toBe('ok');
+  expect(analyze(GLYPH_MAP.get('n')!.strokes, GLYPH_MAP.get('u')!).kind).not.toBe('ok');
 });

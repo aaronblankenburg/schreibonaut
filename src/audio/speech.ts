@@ -142,15 +142,15 @@ export const spoken = (text: string): string => pieces(text).filter((p): p is st
 /** Zählt hoch, sobald etwas Neues gesprochen oder alles angehalten wird – beendet laufende Ansagen. */
 let turn = 0;
 
-/** Protokoll der letzten Ansagen – im Elternbereich einsehbar, um Aussetzer der Stimme zu finden. */
+/** Protokoll der letzten Ansagen und Aufnahmen – zur Fehlersuche (in der Konsole: `__speechLog()`). */
 const log: string[] = [];
 function note(what: string) {
   const d = new Date();
   log.push(`${d.toTimeString().slice(0, 8)}.${String(d.getMilliseconds()).padStart(3, '0')} ${what}`);
   if (log.length > 80) log.shift();
 }
-export const speechLog = (): string[] => log;
 setClipLogger(note);
+if (typeof window !== 'undefined') (window as unknown as { __speechLog: () => string[] }).__speechLog = () => log;
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

@@ -1,5 +1,5 @@
-import { playable, recordWav, toWav, watchClips } from '../audio/clips';
-import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say, speechLog } from '../audio/speech';
+import { playable, recordWav, toWav } from '../audio/clips';
+import { germanVoices, LAUT_BUCHSTABEN, onVoicesChanged, playClip, say } from '../audio/speech';
 import { ANLAUT, GLYPH_MAP, GLYPHS, GROUP_INFO, letterUnitsInCourseOrder, unitsOf } from '../glyphs/glyphs';
 import type { Group } from '../glyphs/types';
 import {
@@ -125,9 +125,6 @@ export function parents(root: HTMLElement) {
   const soundGrid = h('div', { class: 'unlock-grid' });
   const soundTitle = h('strong', {});
   const soundMsg = h('small', { class: 'muted' });
-  // Zeigt, was bei Aufnahme und Wiedergabe zuletzt passiert ist – hilft, wenn nichts zu hören ist.
-  const clipState = h('small', { class: 'muted' });
-  const unwatch = watchClips((what) => { clipState.textContent = `Technik: ${what}`; });
   const soundRec = h('button', { class: 'btn primary' }, '🎙 Aufnehmen');
   const soundDel = h('button', { class: 'btn', 'aria-label': 'Aufnahme löschen' }, '🗑');
   const soundPlay = h('button', { class: 'btn', onclick: () => void say(current) }, '▶ Anhören');
@@ -235,11 +232,6 @@ export function parents(root: HTMLElement) {
   backupMsg.textContent = importNote;
   importNote = '';
 
-  // ── Diagnose ──
-  const speechLogBox = h('pre', { class: 'speech-log' });
-  const showSpeechLog = () => { speechLogBox.textContent = speechLog().join('\n') || 'Noch keine Ansagen.'; };
-  showSpeechLog();
-
   // ── Übungszeit ──
   const timeInfo = h('p', { class: 'muted' });
   const timeBtns = h('div', { class: 'home-row' },
@@ -275,7 +267,7 @@ export function parents(root: HTMLElement) {
       h('p', { class: 'muted' }, 'Eine Sprachausgabe kann einzelne Laute nicht sprechen. Deshalb werden Mitlaute mit ihrem Anlautwort angesagt („N wie Nase“). Wer mag, spricht die Laute selbst ein – dann hört das Kind an der Stelle „nnnn“. Buchstaben antippen, aufnehmen (1,5 Sekunden), fertig. Die Stille am Anfang wird beim Abspielen übersprungen. Grün heißt: aufgenommen.'),
       soundGrid, soundTitle,
       h('div', { class: 'home-row' }, soundPlay, soundRec, soundDel),
-      soundMsg, clipState),
+      soundMsg),
     section('Sichern & Übertragen',
       h('p', { class: 'muted' }, 'Zum Umziehen auf ein anderes Gerät oder als Sicherung. Die Dateien entstehen nur auf diesem Gerät; die Datei mit den Einstellungen enthält auch die Stimmaufnahmen (Lob und Laute). Einlesen ersetzt den jeweiligen Stand auf dem Gerät.'),
       h('strong', {}, 'Einstellungen & Aufnahmen'),
@@ -287,12 +279,6 @@ export function parents(root: HTMLElement) {
         h('button', { class: 'btn', onclick: () => void exportFile('lernfortschritt') }, '📤 Exportieren'),
         h('button', { class: 'btn', onclick: () => importFile('lernfortschritt') }, '📥 Importieren')),
       backupMsg),
-    section('Diagnose Sprachausgabe',
-      h('p', { class: 'muted' }, 'Falls die Stimme manchmal ausbleibt: Hier steht, was bei den letzten Ansagen passiert ist (nur seit dem Öffnen der App, nichts wird gespeichert oder verschickt).'),
-      speechLogBox,
-      h('div', { class: 'home-row' },
-        h('button', { class: 'btn', onclick: showSpeechLog }, 'Aktualisieren'),
-        h('button', { class: 'btn', onclick: () => { void navigator.clipboard?.writeText(speechLog().join('\n')); } }, 'Kopieren'))),
     section('Mission',
       toggle('Schwächere Aufgaben öfter üben', st.repeatWeak, (v) => updateSettings({ repeatWeak: v })),
       h('p', { class: 'muted' }, '„Mission starten“ führt reihum durch alle Aufgabenarten. Ist das hier eingeschaltet, kommt die schwächste Station höchstens jede vierte Mission als Zusatzrunde dazwischen – nie zweimal hintereinander, und wird sie abgebrochen, verfällt sie.'),
@@ -314,5 +300,5 @@ export function parents(root: HTMLElement) {
     }, 'Fortschritt löschen')),
   ));
   setTimePaused(true);
-  return () => { unwatch(); setTimePaused(false); };
+  return () => setTimePaused(false);
 }
